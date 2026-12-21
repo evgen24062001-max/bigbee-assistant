@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#FAF7F0">
+<title>Помощник</title>
+</head>
+<body>
+<div id="app">
+  <div id="view"></div>
+  <div class="fabs" id="fabs">
+    <button class="fab" id="fab-add" aria-label="Новая задача"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="fab big" id="fab-mic" aria-label="Надиктовать задачу"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+  </div>
+  <nav id="nav"></nav>
+  <div id="layer"></div>
+</div>
+<script>
+/* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
+(function () {
+  var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
+  var BUNDLED_V = 1;
+  var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
+  var ls = window.localStorage;
+  function inject(files) {
+    var st = document.createElement('style'); st.textContent = files['app.css']; document.head.appendChild(st);
+    ['parser.js', 'seed.js', 'app.js'].forEach(function (n) { var s = document.createElement('script'); s.textContent = files[n]; document.body.appendChild(s); });
+  }
+  function getLocal() {
+    return Promise.all(ORDER.map(function (f) { return fetch(f).then(function (r) { return r.text(); }); })).then(function (a) { var o = {}; ORDER.forEach(function (f, i) { o[f] = a[i]; }); return o; });
+  }
+  var ota = null; try { ota = JSON.parse(ls.getItem('bb_ota')); } catch (e) {}
+  if (ls.getItem('bb_ota_try') === '1') { ls.removeItem('bb_ota'); ls.removeItem('bb_ota_try'); ota = null; }
+  window.__bbReady = function () { ls.removeItem('bb_ota_try'); };
+  var cur = BUNDLED_V;
+  var start = ota && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
+    ? (ls.setItem('bb_ota_try', '1'), cur = ota.v, Promise.resolve(ota.files)) : getLocal();
+  start.then(inject).then(function () {
+    var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 8000);
+    fetch(BASE + 'bundle.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.json(); }).then(function (b) {
+      if (!b || !b.v || b.v <= cur || !b.files) return;
+      ls.setItem('bb_ota', JSON.stringify(b));
+      var d = document.createElement('div'); d.className = 'toast';
+      d.innerHTML = '<span>Есть обновление приложения</span><button style="color:#F2A900;font-weight:700">Применить</button>';
+      d.querySelector('button').onclick = function () { location.reload(); };
+      document.body.appendChild(d);
+    }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
