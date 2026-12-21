@@ -612,7 +612,7 @@
         const sys = AI_SYS + (UI.aiCtx ? '\n\nДанные пользователя:\n' + summaryText() : '');
         const ans = await AI.ask([{ role: 'system', content: sys }].concat(AI.hist.slice(-10)));
         AI.hist.push({ role: 'assistant', content: ans }); box.insertAdjacentHTML('beforeend', '<div class="card"><div style="white-space:pre-wrap">' + esc(ans) + '</div></div>');
-      } catch (e) { AI.hist.pop(); box.insertAdjacentHTML('beforeend', '<div class="card" style="border-color:var(--bad)"><div class="muted">' + esc(e.message || e) + '</div></div>'); q.value = text; }
+      } catch (e) { AI.hist.pop(); AI.lastQ = null; box.insertAdjacentHTML('beforeend', '<div class="card" style="border-color:var(--bad)"><div class="muted">' + esc(e.message || e) + '</div></div>'); q.value = text; }
       AI.busy = false; btn.disabled = false; btn.textContent = 'Спросить';
     },
     async aitest(d, e) {
