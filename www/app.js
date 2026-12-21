@@ -605,7 +605,7 @@
     },
     async aisend() {
       const q = $('#ai-q'); const text = (q.value || '').trim(); if (!text) return;
-      const btn = $('#ai-send'); btn.disabled = true; btn.textContent = 'Думаю…'; q.value = '';
+      if (AI.busy || (AI.lastQ && AI.lastQ.t === text && Date.now() - AI.lastQ.ts < 8000)) { q.value = ''; return; } AI.busy = true; AI.lastQ = { t: text, ts: Date.now() }; const btn = $('#ai-send'); btn.disabled = true; btn.textContent = 'Думаю…'; q.value = '';
       AI.hist.push({ role: 'user', content: text });
       const box = $('#aichat'); box.insertAdjacentHTML('beforeend', '<div class="card" style="background:var(--accent);color:#fff"><div style="white-space:pre-wrap">' + esc(text) + '</div></div>');
       try {
@@ -613,7 +613,7 @@
         const ans = await AI.ask([{ role: 'system', content: sys }].concat(AI.hist.slice(-10)));
         AI.hist.push({ role: 'assistant', content: ans }); box.insertAdjacentHTML('beforeend', '<div class="card"><div style="white-space:pre-wrap">' + esc(ans) + '</div></div>');
       } catch (e) { AI.hist.pop(); box.insertAdjacentHTML('beforeend', '<div class="card" style="border-color:var(--bad)"><div class="muted">' + esc(e.message || e) + '</div></div>'); q.value = text; }
-      btn.disabled = false; btn.textContent = 'Спросить';
+      AI.busy = false; btn.disabled = false; btn.textContent = 'Спросить';
     },
     async aitest(d, e) {
       const b = e.target; b.disabled = true; const old = b.textContent; b.textContent = 'Проверяю…';
