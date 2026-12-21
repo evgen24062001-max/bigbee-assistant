@@ -13,6 +13,13 @@
     const s = Seed.seed(ymd(new Date())); localStorage.setItem('bb_state', JSON.stringify(s)); return s;
   }
   let S = load();
+  (function migrate() { // разовое добавление списка дел из заметки (2026-12-21)
+    S.migrations = S.migrations || {};
+    if (S.migrations.backlog1 || !Seed.backlog) return;
+    const b = Seed.backlog(ymd(new Date()));
+    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.backlog1 = true;
+    localStorage.setItem('bb_state', JSON.stringify(S));
+  })();
   let saveT = null;
   function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
