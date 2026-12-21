@@ -376,8 +376,11 @@
   const Voice = {
     on: false, stopFn: null,
     async start(onText, onEnd) {
-      let last = ''; let finished = false; let timer = null;
-      const finish = (err) => { if (finished) return; finished = true; Voice.on = false; clearTimeout(timer); try { Voice.cleanup && Voice.cleanup(); } catch (e) {} onEnd(last, err); };
+      if (this.on && this.finishFn) { try { this.finishFn(); } catch (e) {} }
+      let last = ''; let finished = false; let timer = null; let wd1 = null, wd2 = null;
+      const finish = (err) => { if (finished) return; finished = true; Voice.on = false; Voice.finishFn = null; clearTimeout(timer); clearTimeout(wd1); clearTimeout(wd2); try { Voice.cleanup && Voice.cleanup(); } catch (e) {} try { const S2 = cap('SpeechRecognition'); if (S2) S2.stop().catch(() => {}); } catch (e) {} onEnd(last, err); };
+      this.finishFn = () => finish();
+      wd1 = setTimeout(() => { if (!last) finish(); }, 12000); wd2 = setTimeout(() => finish(), 60000);
       this.on = true;
       const SR = cap('SpeechRecognition');
       try {
@@ -400,7 +403,7 @@
         }
       } catch (e) { finish(e.message || String(e)); }
     },
-    stop() { if (this.stopFn) this.stopFn(); },
+    stop() { if (this.stopFn) this.stopFn(); const f = this.finishFn; setTimeout(() => { if (f && Voice.finishFn === f) f(); }, 1200); },
   };
 
   function toast(html, actions, ms) {
