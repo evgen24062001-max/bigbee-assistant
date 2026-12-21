@@ -279,13 +279,13 @@
   const PRESETS = {
     nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
     groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
-    gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+    gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
     openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
     custom: { name: 'Другой (свой адрес)', base: '', model: '' },
   };
   const AI = {
     hist: [],
-    cfg() { try { const c = JSON.parse(localStorage.getItem('bb_ai')); if (c) return Object.assign({ preset: 'nvidia', base: '', model: '', key: '' }, c); } catch (e) {} return { preset: 'nvidia', base: PRESETS.nvidia.base, model: PRESETS.nvidia.model, key: '' }; },
+    cfg() { try { const c0 = JSON.parse(localStorage.getItem('bb_ai')); if (c0 && c0.model === 'gemini-2.5-flash') { c0.model = 'gemini-3.5-flash-lite'; localStorage.setItem('bb_ai', JSON.stringify(c0)); } const c = c0; if (c) return Object.assign({ preset: 'nvidia', base: '', model: '', key: '' }, c); } catch (e) {} return { preset: 'nvidia', base: PRESETS.nvidia.base, model: PRESETS.nvidia.model, key: '' }; },
     set(c) { localStorage.setItem('bb_ai', JSON.stringify(c)); },
     async ask(messages) {
       const c = AI.cfg(); if (!c.key || !c.base || !c.model) throw new Error('ИИ не настроен: Ещё → Настройки → ИИ');
