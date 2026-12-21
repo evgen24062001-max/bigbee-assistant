@@ -289,15 +289,28 @@
     set(c) { localStorage.setItem('bb_ai', JSON.stringify(c)); },
     async ask(messages) {
       const c = AI.cfg(); if (!c.key || !c.base || !c.model) throw new Error('ИИ не настроен: Ещё → Настройки → ИИ');
-      const GEM = 'https://generativelanguage.googleapis.com/v1beta/openai';
       const um = String(c.base).match(/https?:\/\/[^\s"']+/); let base = um ? um[0] : c.base;
-      if (c.preset === 'gemini' || /generativelanguage\.googleapis\.com/.test(base)) base = GEM;
-      const url = base.replace(/\/+$/, '') + '/chat/completions';
+      const gem = c.preset === 'gemini' || /generativelanguage\.googleapis\.com/.test(base);
+      let url, headers = { 'Content-Type': 'application/json' }, body;
+      if (gem) {
+        url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(c.model) + ':generateContent';
+        headers['x-goog-api-key'] = c.key;
+        const sys = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+        const contents = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+        body = { contents, generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } };
+        if (sys) body.systemInstruction = { parts: [{ text: sys }] };
+      } else {
+        url = base.replace(/\/+$/, '') + '/chat/completions'; headers.Authorization = 'Bearer ' + c.key;
+        body = { model: c.model, messages, temperature: 0.4, max_tokens: 1200 };
+      }
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.key }, body: JSON.stringify({ model: c.model, messages, temperature: 0.4, max_tokens: 1200 }) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
       let j = null; try { j = typeof r.json === 'function' ? await r.json() : r.data; } catch (e) {}
-      if (!r.ok) { const m = (j && ((j.error && (j.error.message || j.error)) || j.message || j.detail)) || ''; throw new Error('Ошибка ' + r.status + (r.status === 401 || r.status === 403 ? ' (проверь ключ)' : r.status === 429 ? ' (лимит бесплатного тарифа, подожди минуту)' : r.status === 404 ? ' (проверь модель и адрес)' : '') + (m ? ': ' + String(m).slice(0, 200) : '')); }
-      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content; if (!t) throw new Error('Пустой ответ от сервиса'); return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) {} }
+      const jj = Array.isArray(j) ? j[0] : j;
+      if (!r.ok) { const m = (jj && ((jj.error && (jj.error.message || jj.error)) || jj.message || jj.detail)) || ''; let host = ''; try { host = new URL(url).host; } catch (e) {} throw new Error('Ошибка ' + r.status + (r.status === 401 || r.status === 403 ? ' (проверь ключ)' : r.status === 429 ? ' (лимит бесплатного тарифа, подожди минуту)' : r.status === 404 ? ' (проверь модель и адрес)' : '') + ' [' + host + ']' + (m ? ': ' + String(m).slice(0, 200) : '')); }
+      if (gem) { const parts = jj && jj.candidates && jj.candidates[0] && jj.candidates[0].content && jj.candidates[0].content.parts; const tg = parts && parts.map((x) => x.text || '').join(''); if (!tg) throw new Error('Пустой ответ от Gemini' + (jj && jj.promptFeedback ? ': ' + JSON.stringify(jj.promptFeedback).slice(0, 150) : '')); return tg.trim(); }
+      const j2 = jj; const t = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content; if (!t) throw new Error('Пустой ответ от сервиса'); return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     },
   };
   const AI_SYS = 'Ты помощник операционного директора рентала мотобайков BigBee Bali (Бали). Отвечай по-русски, коротко и по делу. Не выдумывай цифры: если данных нет, так и скажи. Деньги в IDR.';
