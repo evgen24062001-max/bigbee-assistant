@@ -328,7 +328,7 @@
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<div class="field"><label>Старт плана недели (для подсказок)</label><input type="date" id="s-plan" value="' + esc(s.planStart || '') + '"></div>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="shiftplan">Сдвинуть даты плана на эту дату</button>' +
-      '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
       viewAISettings() + '<button class="btn danger" style="width:100%;margin-top:18px" data-act="resetall">Стереть все данные и начать заново</button>';
   }
@@ -568,6 +568,16 @@
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
+    async chkupd(d, e) {
+      const b = e.target; const old = b.textContent; b.textContent = 'Проверяю…';
+      try {
+        const r = await fetch('https://evgen24062001-max.github.io/bigbee-assistant/bundle.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
+        let cur = 0; try { cur = JSON.parse(localStorage.getItem('bb_ota')).v; } catch (x) {}
+        if (j && j.v > cur) { localStorage.setItem('bb_ota', JSON.stringify(j)); toast('Обновлено до v' + j.v + '. Перезапускаю…', '', 2000); setTimeout(() => location.reload(), 900); }
+        else toast('Установлена последняя версия (v' + cur + ')', '', 4000);
+      } catch (er) { toast('Нет связи с сервером обновлений: ' + esc(er.message || er), '', 6000); }
+      b.textContent = old;
+    },
     aimic() {
       const mic = $('#ai-mic'); if (Voice.on) { Voice.stop(); return; }
       mic.classList.add('live'); mic.innerHTML = IC.stop;
