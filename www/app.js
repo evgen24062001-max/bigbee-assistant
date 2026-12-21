@@ -307,7 +307,7 @@
     if (!c.key) return h + '<p class="sub">Ключ ещё не вставлен. Бесплатный ключ берётся на сайте провайдера, инструкция в чате проекта.</p><button class="btn" style="width:100%" data-act="sub" data-sub="settings">Открыть настройки ИИ</button>';
     h += '<p class="sub">' + esc(PRESETS[c.preset] ? PRESETS[c.preset].name : 'Свой сервис') + ' · ' + esc(c.model) + '</p><div id="aichat">' + AI.hist.map((m) => '<div class="card" style="' + (m.role === 'user' ? 'background:var(--accent);color:#fff' : '') + '"><div style="white-space:pre-wrap">' + esc(m.content) + '</div></div>').join('') + '</div>';
     h += '<div class="card row"><div class="grow"><b>Передавать мои задачи и парк</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
-    h += '<div class="field"><textarea id="ai-q" rows="3" placeholder="Например: что мне сделать сегодня в первую очередь?"></textarea></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
+    h += '<div class="addbox" style="margin-bottom:12px"><textarea id="ai-q" rows="3" placeholder="Напиши или нажми микрофон и скажи вопрос"></textarea><button class="mic" id="ai-mic" data-act="aimic">' + IC.mic + '</button></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
     return h;
   }
   function viewAISettings() {
@@ -568,6 +568,15 @@
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
+    aimic() {
+      const mic = $('#ai-mic'); if (Voice.on) { Voice.stop(); return; }
+      mic.classList.add('live'); mic.innerHTML = IC.stop;
+      Voice.start((t) => { $('#ai-q').value = t; }, (text, err) => {
+        mic.classList.remove('live'); mic.innerHTML = IC.mic;
+        if (err) { toast(esc(err)); return; }
+        if (text) { $('#ai-q').value = text; A.aisend(); }
+      });
+    },
     async aisend() {
       const q = $('#ai-q'); const text = (q.value || '').trim(); if (!text) return;
       const btn = $('#ai-send'); btn.disabled = true; btn.textContent = 'Думаю…'; q.value = '';
