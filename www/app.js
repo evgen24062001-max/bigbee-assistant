@@ -289,7 +289,10 @@
     set(c) { localStorage.setItem('bb_ai', JSON.stringify(c)); },
     async ask(messages) {
       const c = AI.cfg(); if (!c.key || !c.base || !c.model) throw new Error('ИИ не настроен: Ещё → Настройки → ИИ');
-      const url = c.base.replace(/\/+$/, '') + '/chat/completions';
+      const GEM = 'https://generativelanguage.googleapis.com/v1beta/openai';
+      const um = String(c.base).match(/https?:\/\/[^\s"']+/); let base = um ? um[0] : c.base;
+      if (c.preset === 'gemini' || /generativelanguage\.googleapis\.com/.test(base)) base = GEM;
+      const url = base.replace(/\/+$/, '') + '/chat/completions';
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
       let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.key }, body: JSON.stringify({ model: c.model, messages, temperature: 0.4, max_tokens: 1200 }) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
       let j = null; try { j = typeof r.json === 'function' ? await r.json() : r.data; } catch (e) {}
@@ -595,7 +598,7 @@
     if (id0 && id0.startsWith('ai-') && id0 !== 'ai-q') {
       const c = AI.cfg();
       if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (e.target.value !== 'custom') { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
-      else if (id0 === 'ai-base') c.base = e.target.value.trim(); else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
+      else if (id0 === 'ai-base') { const um = e.target.value.match(/https?:\/\/[^\s"']+/); c.base = um ? um[0] : e.target.value.trim(); e.target.value = c.base; } else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
       AI.set(c); return;
     }
     const id = e.target.id; if (!id || !id.startsWith('s-')) return; const s = S.settings;
