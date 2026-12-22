@@ -111,6 +111,32 @@
   }
   const byDue = (a, b) => (a.date ? dt(a) : 9e15) - (b.date ? dt(b) : 9e15);
 
+  /* ---------- связь с клиентом: за 2 дня до конца аренды ---------- */
+  const REMIND_DAYS = 2;
+  const waDigits = (v) => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('08')) d = '62' + d.slice(1); return d.length >= 8 && d[0] !== '0' ? d : ''; };
+  const tgName = (v) => { const m = String(v || '').trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([A-Za-z]\w{3,31})\/?$/); return m ? m[1] : ''; };
+  function clientMsg(b) {
+    const en = b.lang !== 'ru'; const d = new Date(b.until + 'T12:00:00').toLocaleDateString(en ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long' });
+    const n = b.client ? ' ' + b.client : ''; const m = b.model ? ' ' + b.model : '';
+    return en ? 'Hi' + n + '! This is BigBee Bali. How are you, is everything OK with the bike' + (m ? ' (' + b.model + ')' : '') + '? Your rental ends on ' + d + '. Would you like to extend it, or will you return the bike? If you are returning it, what time suits you?'
+      : 'Здравствуйте' + (n ? ',' + n : '') + '! Это BigBee Bali. Как ваши дела, всё ли хорошо с байком' + m + '? Ваша аренда заканчивается ' + d + '. Хотите продлить или будете возвращать байк? Если возвращаете, в какое время вам удобно?';
+  }
+  const remTask = (b) => S.tasks.find((t) => t.bikeId === b.id && !t.done);
+  const dropRemind = (b) => { S.tasks = S.tasks.filter((t) => t.done || t.bikeId !== b.id); };
+  // Имя и контакт клиента в задачу не пишем: названия задач уходят в сводку и в ИИ-чат
+  function syncRemind(b) {
+    if (b.status !== 'В аренде' || !b.until) { dropRemind(b); b.remFor = ''; return; }
+    const title = 'Написать клиенту: ' + ([b.model, b.plate].filter(Boolean).join(' ') || 'байк') + ', аренда до ' + b.until.split('-').reverse().slice(0, 2).join('.');
+    if (b.remFor === b.until) { const t = remTask(b); if (t) t.title = title; return; }
+    dropRemind(b); b.remFor = b.until; b.remAt = Date.now();
+    const at = ymd(addDays(new Date(b.until + 'T12:00:00'), -REMIND_DAYS)); const late = at <= todayStr();
+    S.tasks.unshift(newTask({ title, date: late ? todayStr() : at, time: late ? null : '10:00', priority: 1 }, { tag: 'Клиенты', bikeId: b.id, notes: 'Спросить: продлит или вернёт байк, всё ли хорошо. Готовый текст: «Сегодня → Кому написать».' }));
+  }
+  function toContact() {
+    const lim = ymd(addDays(new Date(), REMIND_DAYS));
+    return S.bikes.filter((b) => b.status === 'В аренде' && b.until && b.until <= lim && b.asked !== b.until && !S.tasks.some((t) => t.bikeId === b.id && t.done && b.remFor === b.until && t.created >= (b.remAt || 0))).sort((a, b) => (a.until < b.until ? -1 : 1));
+  }
+
   /* ---------- подсказки ---------- */
   function listProgress(l) { let a = 0, b = 0; l.groups.forEach((g) => g.items.forEach((i) => { b++; if (i.done) a++; })); return { done: a, total: b, pct: b ? Math.round((a / b) * 100) : 0 }; }
   function hints() {
@@ -172,6 +198,8 @@
     let h = '<h1>' + esc(now.toLocaleDateString('ru-RU', { weekday: 'long' })) + '</h1><p class="sub">' + esc(now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })) + '</p>';
     h += '<div class="hero"><svg class="ring" viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" fill="none" stroke="rgba(0,0,0,.15)" stroke-width="8"/><circle cx="36" cy="36" r="30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * pct) + ' ' + C + '" transform="rotate(-90 36 36)"/></svg><div><div class="big">' + dn + ' из ' + tot + '</div><div>выполнено сегодня</div></div></div>';
     h += hs.map((x) => '<div class="hint"><span>' + x.i + '</span><span>' + esc(x.t) + '</span></div>').join('') + '<button class="muted" data-act="sub" data-sub="hints" style="margin:0 4px 6px">Все подсказки →</button>';
+    const tc = toContact();
+    if (tc.length) h += '<h2>Кому написать</h2>' + tc.map((b) => '<div class="card" data-act="msgclient" data-id="' + b.id + '"><div class="row"><div class="grow"><b>' + esc(b.client || 'Клиент без имени') + '</b><div class="muted">' + esc([b.model, b.plate].filter(Boolean).join(' ') + ' · ' + (b.until < td ? 'аренда закончилась ' : 'аренда до ') + dayLabel(b.until)) + '</div></div><span class="pill st-rent">Написать</span></div></div>').join('');
     h += '<div class="seg">' + [['today', 'Сегодня'], ['soon', 'Скоро'], ['all', 'Все'], ['done', 'Готово']].map((f) => '<button data-act="filter" data-f="' + f[0] + '" class="' + (UI.filter === f[0] ? 'on' : '') + '">' + f[1] + '</button>').join('') + '</div>';
     const sec = (title, arr) => (arr.length ? '<h2>' + title + '</h2>' + arr.map(taskHTML).join('') : '');
     const over = open.filter(isOver).sort(byDue);
@@ -603,11 +631,24 @@
     },
     newbike() { A.editbike({ id: null }); },
     editbike(d) {
-      const b = d.id ? S.bikes.find((x) => x.id === d.id) : { id: uid('b'), code: '', model: '', plate: '', status: 'Свободен', client: '', until: '', km: '', note: '' };
+      const b = d.id ? S.bikes.find((x) => x.id === d.id) : { id: uid('b'), code: '', model: '', plate: '', status: 'Свободен', client: '', wa: '', tg: '', lang: 'en', until: '', km: '', note: '' };
       const sel = ['Свободен', 'В аренде', 'Бронь', 'Ремонт', 'ТО'];
-      sheet('<h3>Байк</h3><div class="grid2"><div class="field"><label>Модель</label><input id="b-m" value="' + esc(b.model) + '"></div><div class="field"><label>Номер (plat)</label><input id="b-p" value="' + esc(b.plate) + '"></div></div><div class="grid2"><div class="field"><label>Код / ID</label><input id="b-c" value="' + esc(b.code) + '"></div><div class="field"><label>Пробег, км</label><input id="b-k" inputmode="numeric" value="' + esc(b.km) + '"></div></div><div class="field"><label>Статус</label><select id="b-s">' + sel.map((s) => '<option' + (s === b.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></div><div class="grid2"><div class="field"><label>Клиент</label><input id="b-cl" value="' + esc(b.client) + '"></div><div class="field"><label>Вернёт до</label><input type="date" id="b-u" value="' + esc(b.until) + '"></div></div><div class="field"><label>Примечание</label><textarea id="b-n" rows="2">' + esc(b.note) + '</textarea></div><div class="btns">' + (d.id ? '<button class="btn danger" id="b-d">Удалить</button>' : '') + '<button class="btn" id="b-ok">Сохранить</button></div>', (el) => {
-        $('#b-ok', el).onclick = () => { Object.assign(b, { model: $('#b-m', el).value.trim(), plate: $('#b-p', el).value.trim(), code: $('#b-c', el).value.trim(), km: $('#b-k', el).value.trim(), status: $('#b-s', el).value, client: $('#b-cl', el).value.trim(), until: $('#b-u', el).value, note: $('#b-n', el).value.trim() }); if (!d.id) S.bikes.push(b); save(); closeTop(); render(); };
-        if (d.id) $('#b-d', el).onclick = () => { S.bikes = S.bikes.filter((x) => x.id !== b.id); save(); closeTop(); render(); };
+      sheet('<h3>Байк</h3><div class="grid2"><div class="field"><label>Модель</label><input id="b-m" value="' + esc(b.model) + '"></div><div class="field"><label>Номер (plat)</label><input id="b-p" value="' + esc(b.plate) + '"></div></div><div class="grid2"><div class="field"><label>Код / ID</label><input id="b-c" value="' + esc(b.code) + '"></div><div class="field"><label>Пробег, км</label><input id="b-k" inputmode="numeric" value="' + esc(b.km) + '"></div></div><div class="field"><label>Статус</label><select id="b-s">' + sel.map((s) => '<option' + (s === b.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></div><div class="grid2"><div class="field"><label>Имя клиента</label><input id="b-cl" value="' + esc(b.client) + '"></div><div class="field"><label>Вернёт до</label><input type="date" id="b-u" value="' + esc(b.until) + '"></div></div><div class="grid2"><div class="field"><label>WhatsApp / телефон</label><input id="b-wa" type="tel" placeholder="+62 812…" value="' + esc(b.wa) + '"></div><div class="field"><label>Telegram</label><input id="b-tg" placeholder="@username" autocapitalize="off" value="' + esc(b.tg) + '"></div></div><div class="field"><label>Язык сообщения</label><select id="b-l"><option value="en">English</option><option value="ru"' + (b.lang === 'ru' ? ' selected' : '') + '>Русский</option></select></div>' + (d.id && b.until && (b.wa || b.tg) ? '<button class="btn ghost" style="width:100%;margin-bottom:12px" id="b-msg">Написать клиенту</button>' : '') + '<div class="field"><label>Примечание</label><textarea id="b-n" rows="2">' + esc(b.note) + '</textarea></div><div class="btns">' + (d.id ? '<button class="btn danger" id="b-d">Удалить</button>' : '') + '<button class="btn" id="b-ok">Сохранить</button></div>', (el) => {
+        $('#b-ok', el).onclick = () => { Object.assign(b, { model: $('#b-m', el).value.trim(), plate: $('#b-p', el).value.trim(), code: $('#b-c', el).value.trim(), km: $('#b-k', el).value.trim(), status: $('#b-s', el).value, client: $('#b-cl', el).value.trim(), wa: $('#b-wa', el).value.trim(), tg: $('#b-tg', el).value.trim(), lang: $('#b-l', el).value, until: $('#b-u', el).value, note: $('#b-n', el).value.trim() }); if (!d.id) S.bikes.push(b); syncRemind(b); save(); closeTop(); render(); };
+        if (d.id) $('#b-d', el).onclick = () => { dropRemind(b); S.bikes = S.bikes.filter((x) => x.id !== b.id); save(); closeTop(); render(); };
+        if ($('#b-msg', el)) $('#b-msg', el).onclick = () => A.msgclient({ id: b.id });
+      });
+    },
+    msgclient(d) {
+      const b = S.bikes.find((x) => x.id === d.id); if (!b) return;
+      const wa = waDigits(b.wa); const tg = tgName(b.tg);
+      const warn = !b.wa && !b.tg ? 'Контакта нет. Добавь WhatsApp или Telegram в карточке байка.' : [b.wa && !wa && 'Номер не распознан: запиши его с кодом страны, например +62…', b.tg && !tg && 'Telegram не распознан: нужен @username.'].filter(Boolean).join(' ');
+      sheet('<h3>' + esc(b.client || 'Клиент') + '</h3><p class="muted">' + esc([b.model, b.plate].filter(Boolean).join(' ') + ' · до ' + dayLabel(b.until)) + '</p>' + (warn ? '<div class="hint"><span>⚠️</span><span>' + esc(warn) + '</span></div>' : '') + '<div class="field"><label>Сообщение (можно изменить)</label><textarea id="mc-t" rows="7">' + esc(clientMsg(b)) + '</textarea></div><div class="btns">' + (wa ? '<a class="btn" id="mc-wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + (tg ? '<a class="btn" id="mc-tg" target="_blank" rel="noopener" href="https://t.me/' + tg + '">Telegram</a>' : '') + '</div><div class="btns"><button class="btn ghost" id="mc-c">Скопировать</button><button class="btn ghost" id="mc-e">Карточка байка</button></div><div class="btns"><button class="btn ghost" id="mc-ok">Готово, написал</button></div>', (el) => {
+        const link = (sel, base) => { const a = $(sel, el); if (a) a.onclick = () => { a.href = base + '?text=' + encodeURIComponent($('#mc-t', el).value); }; };
+        link('#mc-wa', 'https://wa.me/' + wa); link('#mc-tg', 'https://t.me/' + tg);
+        $('#mc-c', el).onclick = () => copy($('#mc-t', el).value);
+        $('#mc-e', el).onclick = () => A.editbike({ id: b.id });
+        $('#mc-ok', el).onclick = () => { b.asked = b.until; const t = remTask(b); if (t) { t.done = true; t.doneAt = Date.now(); S.log.push({ id: t.id, title: t.title, ts: Date.now() }); } save(); closeTop(); render(); };
       });
     },
     bulkbike() {
@@ -615,7 +656,7 @@
         $('#bbok', el).onclick = () => { $('#bb', el).value.split('\n').map((s) => s.trim()).filter(Boolean).forEach((line) => { const p = line.split(/[;,\t]/).map((x) => x.trim()); S.bikes.push({ id: uid('b'), model: p[0] || '', plate: p[1] || '', code: p[2] || '', status: 'Свободен', client: '', until: '', km: '', note: '' }); }); save(); closeTop(); render(); };
       });
     },
-    csvbike() { const rows = [['Код', 'Модель', 'Номер', 'Статус', 'Клиент', 'До', 'Пробег', 'Примечание']].concat(S.bikes.map((b) => [b.code, b.model, b.plate, b.status, b.client, b.until, b.km, b.note])); copy(rows.map((r) => r.map((c) => '"' + String(c || '').replace(/"/g, '""') + '"').join(',')).join('\n')); },
+    csvbike() { const rows = [['Код', 'Модель', 'Номер', 'Статус', 'Клиент', 'WhatsApp', 'Telegram', 'До', 'Пробег', 'Примечание']].concat(S.bikes.map((b) => [b.code, b.model, b.plate, b.status, b.client, b.wa, b.tg, b.until, b.km, b.note])); copy(rows.map((r) => r.map((c) => '"' + String(c || '').replace(/"/g, '""') + '"').join(',')).join('\n')); },
     mkreport() { buildReport(); render(); $('#view').scrollTo({ top: $('#repout') ? $('#repout').offsetTop - 80 : 0, behavior: 'smooth' }); },
     copyrep() { copy(S.reports[0].text); },
     sharerep() { if (navigator.share) navigator.share({ text: S.reports[0].text }).catch(() => {}); else copy(S.reports[0].text); },
