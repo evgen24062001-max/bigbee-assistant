@@ -293,32 +293,73 @@
   const PRESETS = {
     nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
     groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
-    gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+    gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
     openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
     custom: { name: 'Другой (свой адрес)', base: '', model: '' },
   };
   const AI = {
     hist: [],
-    cfg() { try { const c = JSON.parse(localStorage.getItem('bb_ai')); if (c) return Object.assign({ preset: 'nvidia', base: '', model: '', key: '' }, c); } catch (e) {} return { preset: 'nvidia', base: PRESETS.nvidia.base, model: PRESETS.nvidia.model, key: '' }; },
+    cfg() { try { const c0 = JSON.parse(localStorage.getItem('bb_ai')); if (c0 && c0.model === 'gemini-2.5-flash') { c0.model = 'gemini-3.5-flash-lite'; localStorage.setItem('bb_ai', JSON.stringify(c0)); } const c = c0; if (c) return Object.assign({ preset: 'nvidia', base: '', model: '', key: '' }, c); } catch (e) {} return { preset: 'nvidia', base: PRESETS.nvidia.base, model: PRESETS.nvidia.model, key: '' }; },
     set(c) { localStorage.setItem('bb_ai', JSON.stringify(c)); },
     async ask(messages) {
       const c = AI.cfg(); if (!c.key || !c.base || !c.model) throw new Error('ИИ не настроен: Ещё → Настройки → ИИ');
-      const url = c.base.replace(/\/+$/, '') + '/chat/completions';
+      const um = String(c.base).match(/https?:\/\/[^\s"']+/); let base = um ? um[0] : c.base;
+      const gem = c.preset === 'gemini' || /generativelanguage\.googleapis\.com/.test(base);
+      let url, headers = { 'Content-Type': 'application/json' }, body;
+      if (gem) {
+        url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(c.model) + ':generateContent';
+        headers['x-goog-api-key'] = c.key;
+        const sys = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+        const contents = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+        body = { contents, generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } };
+        if (sys) body.systemInstruction = { parts: [{ text: sys }] };
+      } else {
+        url = base.replace(/\/+$/, '') + '/chat/completions'; headers.Authorization = 'Bearer ' + c.key;
+        body = { model: c.model, messages, temperature: 0.4, max_tokens: 1200 };
+      }
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.key }, body: JSON.stringify({ model: c.model, messages, temperature: 0.4, max_tokens: 1200 }) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
       let j = null; try { j = typeof r.json === 'function' ? await r.json() : r.data; } catch (e) {}
-      if (!r.ok) { const m = (j && ((j.error && (j.error.message || j.error)) || j.message || j.detail)) || ''; throw new Error('Ошибка ' + r.status + (r.status === 401 || r.status === 403 ? ' (проверь ключ)' : r.status === 429 ? ' (лимит бесплатного тарифа, подожди минуту)' : r.status === 404 ? ' (проверь модель и адрес)' : '') + (m ? ': ' + String(m).slice(0, 200) : '')); }
-      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content; if (!t) throw new Error('Пустой ответ от сервиса'); return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) {} }
+      const jj = Array.isArray(j) ? j[0] : j;
+      if (!r.ok) { const m = (jj && ((jj.error && (jj.error.message || jj.error)) || jj.message || jj.detail)) || ''; let host = ''; try { host = new URL(url).host; } catch (e) {} throw new Error('Ошибка ' + r.status + (r.status === 401 || r.status === 403 ? ' (проверь ключ)' : r.status === 429 ? ' (лимит бесплатного тарифа, подожди минуту)' : r.status === 404 ? ' (проверь модель и адрес)' : '') + ' [' + host + ']' + (m ? ': ' + String(m).slice(0, 200) : '')); }
+      if (gem) { const parts = jj && jj.candidates && jj.candidates[0] && jj.candidates[0].content && jj.candidates[0].content.parts; const tg = parts && parts.map((x) => x.text || '').join(''); if (!tg) throw new Error('Пустой ответ от Gemini' + (jj && jj.promptFeedback ? ': ' + JSON.stringify(jj.promptFeedback).slice(0, 150) : '')); return tg.trim(); }
+      const j2 = jj; const t = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content; if (!t) throw new Error('Пустой ответ от сервиса'); return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     },
   };
-  const AI_SYS = 'Ты помощник операционного директора рентала мотобайков BigBee Bali (Бали). Отвечай по-русски, коротко и по делу. Не выдумывай цифры: если данных нет, так и скажи. Деньги в IDR.';
+  const AI_SYS = 'Ты личный помощник и коуч операционного директора рентала мотобайков BigBee Bali (Бали, часовой пояс Asia/Makassar). Пользователь только начал управлять этим бизнесом, помогай ему структурно. Отвечай по-русски, коротко и конкретно: шаги, сроки, приоритеты (1, 2, 3), без воды. Не выдумывай цифры и факты: если данных нет, так и скажи и спроси. Деньги в IDR.\n\nЕсли пользователь просит запланировать, добавить задачу, напомнить, разбить дело на шаги или составить план, в конце ответа добавь блок с задачами строго в таком виде (после обычного текста):\n```tasks\n[{"title":"что сделать","date":"YYYY-MM-DD","time":"HH:MM","repeat":null,"priority":0,"lead":0,"notes":"зачем и как"}]\n```\nПравила блока: date только абсолютная дата YYYY-MM-DD, посчитанная от текущей даты из данных пользователя; time только если известно время, иначе null; repeat либо null, либо {"unit":"day|week|month|hour","every":1,"days":[1,3,5]} (days: 0 воскресенье … 6 суббота, только для week); priority 0 обычная, 1 важно, 2 срочно; lead это за сколько минут напомнить заранее; не больше 10 задач; не добавляй блок, если пользователь ничего не просил планировать. Не дублируй задачи, которые уже есть в списке.';
+  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ');
+  function aiContext() {
+    const now = new Date(); const open = S.tasks.filter((t) => !t.done).sort(byDue).slice(0, 40);
+    const L = ['Сейчас: ' + now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. Сегодня ' + todayStr() + '.', 'Открытые задачи:'];
+    open.forEach((t) => L.push('- ' + t.title + (t.date ? ' [' + t.date + (t.time ? ' ' + t.time : '') + ']' : ' [без срока]') + (t.repeat ? ' повтор: ' + repLabel(t.repeat) : '') + (t.priority ? ' (важно)' : '')));
+    if (!open.length) L.push('- нет');
+    L.push('', summaryText()); return L.join('\n');
+  }
+  function parseProps(text) {
+    const m = text.match(/```tasks\s*([\s\S]*?)```/); let props = []; const clean = text.replace(/```tasks[\s\S]*?```/g, '').trim();
+    if (m) { try { const arr = JSON.parse(m[1]); if (Array.isArray(arr)) props = arr.filter((x) => x && typeof x.title === 'string' && x.title.trim()).slice(0, 10).map((x) => ({ title: x.title.trim().slice(0, 200), date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : null, time: /^\d{2}:\d{2}$/.test(x.time || '') ? x.time : null, repeat: x.repeat && ['day', 'week', 'month', 'hour'].includes(x.repeat.unit) ? { unit: x.repeat.unit, every: Math.max(1, +x.repeat.every || 1), days: Array.isArray(x.repeat.days) && x.repeat.days.length ? x.repeat.days.filter((d) => d >= 0 && d <= 6) : undefined } : null, priority: [0, 1, 2].includes(x.priority) ? x.priority : 0, lead: +x.lead > 0 ? +x.lead : 0, notes: String(x.notes || '').slice(0, 400) })); } catch (e) {} }
+    return { clean: clean || (props.length ? 'Вот что предлагаю добавить:' : text), props };
+  }
+  function msgHTML(m, i) {
+    if (m.role === 'user') return '<div class="card" style="background:var(--accent);color:var(--accent-ink)"><div style="white-space:pre-wrap">' + esc(m.content) + '</div></div>';
+    let h = '<div class="card"><div style="white-space:pre-wrap">' + md(m.content) + '</div></div>';
+    if (m.props && m.props.length) h += propsHTML(m, i);
+    return h;
+  }
+  function propsHTML(m, i) {
+    const when = (p) => [p.date && dayLabel(p.date) + (p.time ? ' ' + p.time : ''), p.repeat && repLabel(p.repeat), p.lead && 'напомнить за ' + leadText(p.lead)].filter(Boolean).join(' · ') || 'без срока';
+    return '<div class="card" data-pc="' + i + '" style="border:1px dashed var(--accent)"><b>' + (m.state === 'added' ? '✅ Добавлено в задачи' : m.state === 'skipped' ? 'Пропущено' : 'Предлагаю добавить в задачи') + '</b>' + m.props.map((p) => '<div class="li"><div class="tx">' + esc(p.title) + '<div class="muted">' + esc(when(p)) + '</div></div></div>').join('') +
+      (m.state ? '' : '<div class="btns"><button class="btn ghost" data-act="aiskip" data-i="' + i + '">Не надо</button><button class="btn" data-act="aiadd" data-i="' + i + '">Добавить все (' + m.props.length + ')</button></div>') + '</div>';
+  }
   function viewAI() {
     const c = AI.cfg();
     let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>ИИ-помощник</h1>';
     if (!c.key) return h + '<p class="sub">Ключ ещё не вставлен. Бесплатный ключ берётся на сайте провайдера, инструкция в чате проекта.</p><button class="btn" style="width:100%" data-act="sub" data-sub="settings">Открыть настройки ИИ</button>';
-    h += '<p class="sub">' + esc(PRESETS[c.preset] ? PRESETS[c.preset].name : 'Свой сервис') + ' · ' + esc(c.model) + '</p><div id="aichat">' + AI.hist.map((m) => '<div class="card" style="' + (m.role === 'user' ? 'background:var(--accent);color:#fff' : '') + '"><div style="white-space:pre-wrap">' + esc(m.content) + '</div></div>').join('') + '</div>';
-    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи и парк</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
-    h += '<div class="field"><textarea id="ai-q" rows="3" placeholder="Например: что мне сделать сегодня в первую очередь?"></textarea></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
+    h += '<p class="sub">' + esc(PRESETS[c.preset] ? PRESETS[c.preset].name : 'Свой сервис') + ' · ' + esc(c.model) + '</p><div id="aichat">' + AI.hist.map(msgHTML).join('') + '</div>';
+    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи и парк</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx !== false ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
+    h += '<div class="meta" style="margin:0 0 10px">' + ['Распланируй мой день', 'Что главное сегодня?', 'Составь план на неделю', 'Разбей задачу на шаги'].map((q) => '<button class="chip" data-act="aiquick" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>';
+    h += '<div class="addbox" style="margin-bottom:12px"><textarea id="ai-q" rows="3" placeholder="Напиши или нажми микрофон и скажи вопрос"></textarea><button class="mic" id="ai-mic" data-act="aimic">' + IC.mic + '</button></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
     return h;
   }
   function viewAISettings() {
@@ -339,7 +380,7 @@
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<div class="field"><label>Старт плана недели (для подсказок)</label><input type="date" id="s-plan" value="' + esc(s.planStart || '') + '"></div>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="shiftplan">Сдвинуть даты плана на эту дату</button>' +
-      '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
       viewAISettings() + '<button class="btn danger" style="width:100%;margin-top:18px" data-act="resetall">Стереть все данные и начать заново</button>';
   }
@@ -374,8 +415,11 @@
   const Voice = {
     on: false, stopFn: null,
     async start(onText, onEnd) {
-      let last = ''; let finished = false; let timer = null;
-      const finish = (err) => { if (finished) return; finished = true; Voice.on = false; clearTimeout(timer); try { Voice.cleanup && Voice.cleanup(); } catch (e) {} onEnd(last, err); };
+      if (this.on && this.finishFn) { try { this.finishFn(); } catch (e) {} }
+      let last = ''; let finished = false; let timer = null; let wd1 = null, wd2 = null;
+      const finish = (err) => { if (finished) return; finished = true; Voice.on = false; Voice.finishFn = null; clearTimeout(timer); clearTimeout(wd1); clearTimeout(wd2); try { Voice.cleanup && Voice.cleanup(); } catch (e) {} try { const S2 = cap('SpeechRecognition'); if (S2) S2.stop().catch(() => {}); } catch (e) {} onEnd(last, err); };
+      this.finishFn = () => finish();
+      wd1 = setTimeout(() => { if (!last) finish(); }, 12000); wd2 = setTimeout(() => finish(), 60000);
       this.on = true;
       const SR = cap('SpeechRecognition');
       try {
@@ -398,7 +442,7 @@
         }
       } catch (e) { finish(e.message || String(e)); }
     },
-    stop() { if (this.stopFn) this.stopFn(); },
+    stop() { if (this.stopFn) this.stopFn(); const f = this.finishFn; setTimeout(() => { if (f && Voice.finishFn === f) f(); }, 1200); },
   };
 
   function toast(html, actions, ms) {
@@ -579,17 +623,45 @@
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
+    aiquick(d) { const q = $('#ai-q'); q.value = d.t; A.aisend(); },
+    aiadd(d) {
+      const i = +d.i; const m = AI.hist[i]; if (!m || !m.props || m.state) return;
+      m.props.forEach((p) => { const t = newTask(p, { notes: p.notes || '', tag: 'ИИ' }); if (t.repeat && !t.date) t.date = todayStr(); S.tasks.unshift(t); });
+      m.state = 'added'; save(); const el = document.querySelector('[data-pc="' + i + '"]'); if (el) el.outerHTML = propsHTML(m, i);
+      toast('Добавлено задач: ' + m.props.length + '. Напоминания поставлены.', '', 4000);
+    },
+    aiskip(d) { const i = +d.i; const m = AI.hist[i]; if (!m) return; m.state = 'skipped'; const el = document.querySelector('[data-pc="' + i + '"]'); if (el) el.outerHTML = propsHTML(m, i); },
+    async chkupd(d, e) {
+      const b = e.target; const old = b.textContent; b.textContent = 'Проверяю…';
+      try {
+        const r = await fetch('https://evgen24062001-max.github.io/bigbee-assistant/bundle.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
+        let cur = 0; try { cur = JSON.parse(localStorage.getItem('bb_ota')).v; } catch (x) {}
+        if (j && j.v > cur) { localStorage.setItem('bb_ota', JSON.stringify(j)); toast('Обновлено до v' + j.v + '. Перезапускаю…', '', 2000); setTimeout(() => location.reload(), 900); }
+        else toast('Установлена последняя версия (v' + cur + ')', '', 4000);
+      } catch (er) { toast('Нет связи с сервером обновлений: ' + esc(er.message || er), '', 6000); }
+      b.textContent = old;
+    },
+    aimic() {
+      const mic = $('#ai-mic'); if (Voice.on) { Voice.stop(); return; }
+      mic.classList.add('live'); mic.innerHTML = IC.stop;
+      Voice.start((t) => { $('#ai-q').value = t; }, (text, err) => {
+        mic.classList.remove('live'); mic.innerHTML = IC.mic;
+        if (err) { toast(esc(err)); return; }
+        if (text) { $('#ai-q').value = text; A.aisend(); }
+      });
+    },
     async aisend() {
       const q = $('#ai-q'); const text = (q.value || '').trim(); if (!text) return;
-      const btn = $('#ai-send'); btn.disabled = true; btn.textContent = 'Думаю…'; q.value = '';
+      if (AI.busy || (AI.lastQ && AI.lastQ.t === text && Date.now() - AI.lastQ.ts < 8000)) { q.value = ''; return; } AI.busy = true; AI.lastQ = { t: text, ts: Date.now() }; const btn = $('#ai-send'); btn.disabled = true; btn.textContent = 'Думаю…'; q.value = '';
       AI.hist.push({ role: 'user', content: text });
-      const box = $('#aichat'); box.insertAdjacentHTML('beforeend', '<div class="card" style="background:var(--accent);color:#fff"><div style="white-space:pre-wrap">' + esc(text) + '</div></div>');
+      const box = $('#aichat'); box.insertAdjacentHTML('beforeend', msgHTML(AI.hist[AI.hist.length - 1], AI.hist.length - 1));
       try {
-        const sys = AI_SYS + (UI.aiCtx ? '\n\nДанные пользователя:\n' + summaryText() : '');
-        const ans = await AI.ask([{ role: 'system', content: sys }].concat(AI.hist.slice(-10)));
-        AI.hist.push({ role: 'assistant', content: ans }); box.insertAdjacentHTML('beforeend', '<div class="card"><div style="white-space:pre-wrap">' + esc(ans) + '</div></div>');
-      } catch (e) { AI.hist.pop(); box.insertAdjacentHTML('beforeend', '<div class="card" style="border-color:var(--bad)"><div class="muted">' + esc(e.message || e) + '</div></div>'); q.value = text; }
-      btn.disabled = false; btn.textContent = 'Спросить';
+        const sys = AI_SYS + (UI.aiCtx !== false ? '\n\nДанные пользователя:\n' + aiContext() : '\n\nТекущая дата: ' + todayStr() + '.');
+        const ans = await AI.ask([{ role: 'system', content: sys }].concat(AI.hist.slice(-10).map((m) => ({ role: m.role, content: m.content }))));
+        const pr = parseProps(ans); AI.hist.push({ role: 'assistant', content: pr.clean, props: pr.props, state: '' });
+        box.insertAdjacentHTML('beforeend', msgHTML(AI.hist[AI.hist.length - 1], AI.hist.length - 1));
+      } catch (e) { AI.hist.pop(); AI.lastQ = null; box.insertAdjacentHTML('beforeend', '<div class="card" style="border-color:var(--bad)"><div class="muted">' + esc(e.message || e) + '</div></div>'); q.value = text; }
+      AI.busy = false; btn.disabled = false; btn.textContent = 'Спросить';
     },
     async aitest(d, e) {
       const b = e.target; b.disabled = true; const old = b.textContent; b.textContent = 'Проверяю…';
@@ -609,7 +681,7 @@
     if (id0 && id0.startsWith('ai-') && id0 !== 'ai-q') {
       const c = AI.cfg();
       if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (e.target.value !== 'custom') { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
-      else if (id0 === 'ai-base') c.base = e.target.value.trim(); else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
+      else if (id0 === 'ai-base') { const um = e.target.value.match(/https?:\/\/[^\s"']+/); c.base = um ? um[0] : e.target.value.trim(); e.target.value = c.base; } else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
       AI.set(c); return;
     }
     const id = e.target.id; if (!id || !id.startsWith('s-')) return; const s = S.settings;
