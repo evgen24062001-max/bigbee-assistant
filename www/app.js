@@ -20,6 +20,13 @@
     S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.backlog1 = true;
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
+  (function migrate2() { // доска «Путь клиента» (2026-12-22)
+    S.migrations = S.migrations || {};
+    if (S.migrations.journey1 || !Seed.journey) return;
+    const b = Seed.journey(ymd(new Date()));
+    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push.apply(S.lists, b.lists); S.migrations.journey1 = true;
+    localStorage.setItem('bb_state', JSON.stringify(S));
+  })();
   let saveT = null;
   function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
