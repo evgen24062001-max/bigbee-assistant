@@ -551,5 +551,49 @@
     ];
     return { notes, lists: [trainingList, controlList, autoList], tasks };
   }
-  root.Seed = { seed, id, backlog, journey, training };
+  /* Бот на сайте с ИИ (2026-12-23): срок неделя, даты фиксированные */
+  function siteBot() {
+    const mk = (title, date, lead, notes) => ({ id: id('t'), title, notes, date, time: '10:00', repeat: null, priority: 1, done: false, tag: 'Бот', lead, created: Date.now() });
+    return {
+      tasks: [
+        mk('Добавить на сайт ссылку на бота', '2026-12-25', 0, 'Первый шаг. Остальное: Чек-листы → Бот на сайте с ИИ'),
+        mk('Подключить к боту искусственный интеллект', '2026-12-30', 1440, 'Срок: неделя. Шаги: Чек-листы → Бот на сайте с ИИ'),
+      ],
+      list: { id: id('l'), kind: 'plan', icon: '🤖', title: 'Бот на сайте с ИИ', groups: [
+        group('Подключить', ['Добавить на сайт ссылку на бота', 'Подключить к боту искусственный интеллект']),
+        group('Что бот должен уметь', [
+          'Напоминать клиенту, когда заканчивается аренда',
+          'Вести человека к аренде или покупке',
+          'Называть цены и депозиты и считать итог',
+          'Предлагать допы',
+        ]),
+        group('Проверить', ['Пройти весь путь как клиент: вопрос, цена, депозит, допы, заявка', 'Сверить цены и депозиты бота с таблицей']),
+      ] },
+    };
+  }
+  /* Справочник мастеров: публичные контакты с карточек Google Maps. В данные пользователя не копируется, обновляется вместе с приложением. */
+  const shops = [
+    { id: 'paint', icon: '🎨', title: 'Малярки', checked: '23.12.2026', info: '', items: [
+      { name: 'Rudy Paint Bali', addr: 'Jl. Raya Kedampang gg Kapeka 8, Kerobokan', tel: '0896-0669-4606', rate: '4,8 (39)', kind: '', note: 'ближе всех к Керобокану', map: 'https://www.google.com/maps/search/?api=1&query=-8.6583762,115.1732602' },
+      { name: 'Oasis Paint (Cat Motor)', addr: 'Jl. Pulau Saelus 43, Denpasar', tel: '0853-3842-6278', rate: '4,8 (105)', kind: '', note: 'больше всего отзывов, до 17:00', map: 'https://www.google.com/maps/search/?api=1&query=-8.6854521,115.2107015' },
+      { name: 'Wolu Paint', addr: 'Jl. Nusa Kambangan 88, Denpasar Barat', tel: '0813-3871-0058', rate: '5,0 (56)', kind: '', note: 'красят детали, быстро; до 00:00', map: 'https://www.google.com/maps/search/?api=1&query=-8.6659266,115.2111885' },
+      { name: 're-colour paint motor bike', addr: 'Jl. Segara Wangi Gg. I, Denpasar (юг, ближе к Kuta)', tel: '0859-5417-1893', rate: '4,9 (41)', kind: '', note: '', map: 'https://www.google.com/maps/search/?api=1&query=-8.7660611,115.1731502' },
+      { name: 'Pranata Motor Cat & Body Repair', addr: 'Jl. Taman Sari Gg. Danumerta 69 (по координатам Maps юг, район Jimbaran)', tel: '0815-5711-168', rate: '4,7 (46)', kind: '', note: 'номер короткий, проверить', map: 'https://www.google.com/maps/search/?api=1&query=-8.7526283,115.1759358' },
+      { name: 'Sahabat Repaint Bengkel Cat Motor', addr: 'Jl. Imam Bonjol Gg. Air Mancur 47, Denpasar', tel: '0896-0639-6669', rate: '5,0 (28)', kind: '', note: 'до 19:00', map: 'https://www.google.com/maps/search/?api=1&query=-8.6735746,115.1997856' },
+      { name: 'Blz Paint', addr: 'Jl. Kusuma Bangsa V, Denpasar Utara', tel: '0818-0373-8309', rate: '5,0 (2)', kind: '', note: 'всего 2 отзыва', map: 'https://www.google.com/maps/search/?api=1&query=-8.6443232,115.2048528' },
+    ] },
+    { id: 'parts', icon: '🔩', title: 'Разборки', checked: '23.12.2026', info: 'Настоящих разборок с карточкой в Google Maps не нашлось. Здесь рынок Kreneng, продавцы б/у байков и магазины запчастей: спрашивай про б/у пластик и битые байки.', items: [
+      { name: 'Pasar Loak Kreneng (Pasar loak bali)', addr: 'Ps. Kreneng, Denpasar', tel: '0815-2945-0223', rate: '3,2 (11)', kind: 'рынок', note: 'блошиный рынок: б/у запчасти, ищите ряды с пластиком/кузовными деталями; нужно ехать лично', map: 'https://www.google.com/maps/search/?api=1&query=-8.6556997,115.2250145' },
+      { name: 'Pasar loak lantai III (Kreneng)', addr: 'Jl. Kamboja, Denpasar', tel: '', rate: '3,3 (47)', kind: 'рынок', note: 'тот же рынок, 3 этаж; телефона нет', map: 'https://www.google.com/maps/search/?api=1&query=-8.6558999,115.2247535' },
+      { name: 'UD.toko alat motor (Pasar Kereneng lt. II)', addr: 'Jl. Kamboja, Pasar Kereneng lt II No.488', tel: '0878-5256-0644', rate: '4,1 (23)', kind: 'запчасти', note: 'магазин в рынке, что именно продают, неизвестно; точка на карте в стороне от рынка, проверить', map: 'https://www.google.com/maps/search/?api=1&query=-8.6450242,115.2134631' },
+      { name: 'Rumah Sparepart Bali', addr: 'Gg. Taman Bunga No.2, Denpasar', tel: '0896-0270-6986', rate: '4,1 (82)', kind: 'запчасти', note: 'есть доставка; новые или б/у, неизвестно', map: 'https://www.google.com/maps/search/?api=1&query=-8.7013098,115.2257388' },
+      { name: 'Sparepart Jadul', addr: 'Jl. Teuku Umar Barat 79B, Denpasar', tel: '', rate: '5,0 (4)', kind: 'запчасти', note: 'название намекает на старые запчасти; телефона на карточке нет; ближе всех к Big B', map: 'https://www.google.com/maps/search/?api=1&query=-8.6753645,115.1857867' },
+      { name: 'Skuter koloni', addr: 'Jl. Dewi Sri IV No.6 (рядом с Sunset Road)', tel: '0818-0701-5758', rate: '4,6 (259)', kind: 'ремонт', note: 'ремонт скутеров, спросить про б/у пластик; близко к Big B', map: 'https://www.google.com/maps/search/?api=1&query=-8.7014427,115.1752395' },
+      { name: 'DIDIK MOTOR (купля-продажа б/у байков)', addr: 'Jl. Raya Pemogan Gg. Sakenan 20', tel: '0817-0373-8455', rate: '4,9 (57)', kind: 'б/у байки', note: 'спросить про битые байки на разбор', map: 'https://www.google.com/maps/search/?api=1&query=-8.7114394,115.2010432' },
+      { name: 'Samson Motor (б/у байки и авто)', addr: 'Jl. Imam Bonjol, Denpasar', tel: '', rate: '5,0 (84)', kind: 'б/у байки', note: 'спросить про битые байки на разбор; телефона на карточке нет', map: 'https://www.google.com/maps/search/?api=1&query=-8.6829884,115.1960205' },
+      { name: 'SiTepat Digital Motoshop Komodo', addr: 'Jl. Pulau Komodo 20, Denpasar', tel: '0857-9247-5153', rate: '4,8 (664)', kind: 'новые запчасти', note: 'магазин запчастей (вероятно новые)', map: 'https://www.google.com/maps/search/?api=1&query=-8.6776203,115.2112506' },
+      { name: 'Tiga Berlian Motor', addr: 'Jl. Teuku Umar 150, Denpasar', tel: '0812-3948-179', rate: '4,2 (839)', kind: 'новые запчасти', note: 'магазин запчастей (вероятно новые); номер короткий, проверить', map: 'https://www.google.com/maps/search/?api=1&query=-8.676331,115.2064086' },
+    ] },
+  ];
+  root.Seed = { seed, id, backlog, journey, training, siteBot, shops };
 })(window);
