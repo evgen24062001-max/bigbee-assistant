@@ -608,5 +608,11 @@
       { name: 'Dijual part motor bekas custom caferacer', addr: 'Ketewel', tel: '', kind: 'цена не указана', note: 'кастом, не для скутеров', link: 'https://www.facebook.com/marketplace/item/1563807058778474/' },
     ] },
   ];
-  root.Seed = { seed, id, backlog, journey, training, siteBot, shops };
+  /* Публичные цены с bigbeebali.com, IDR за весь период: [модель, 3 дня, неделя, месяц]. Репозиторий публичный: депозиты и внутренние цены сюда не добавлять. */
+  const prices = { checked: '23.12.2026', site: 'https://bigbeebali.com/prices-and-terms/', groups: [
+    ['Скутеры', [['Yamaha Fazzio 125', 650000, 1100000, 1500000], ['Yamaha Lexi 125', 750000, 1100000, 1500000], ['Honda Scoopy 110', 750000, 1000000, 1300000], ['Honda Vario 160', 750000, 1400000, 1700000], ['Yamaha Aerox 155', 750000, 1200000, 1600000], ['Honda Stylo 160', 850000, 1400000, 1700000], ['Yamaha Grand Filano 125', 750000, 1300000, 1800000]]],
+    ['Макси-скутеры', [['Yamaha NMAX 155', 750000, 1100000, 1900000], ['Honda PCX 160', 750000, 1200000, 1900000], ['Honda ADV 160', 800000, 1200000, 2400000], ['Yamaha XMAX 250', 900000, 1700000, 3900000]]],
+    ['Мотоциклы', [['Yamaha XSR 155', 900000, 1500000, 2500000], ['Yamaha MT-15', 900000, 2000000, 3000000], ['Yamaha WR155', 1200000, 2000000, 2900000], ['Yamaha MT-25', 1500000, 2500000, 4000000], ['Kawasaki W175 Cafe Racer', 1100000, 2000000, 3500000], ['Kawasaki KLX230 SE', 1500000, 3000000, 5000000], ['Kawasaki KLX230 SM', 3000000, 3500000, 5000000], ['Kawasaki Ninja 250', 1800000, 3000000, 6000000], ['Kawasaki Ninja ZX-25R', 3000000, 4500000, 8000000], ['Kawasaki Ninja ZX-6R', 0, 0, 40000000], ['QJ Motor SRV 250', 3000000, 3500000, 7000000]]],
+  ] };
+  root.Seed = { seed, id, backlog, journey, training, siteBot, shops, prices };
 })(window);
