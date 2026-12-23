@@ -34,6 +34,12 @@
     S.tasks.push.apply(S.tasks, b.tasks); S.lists.push.apply(S.lists, b.lists); S.notes.push.apply(S.notes, b.notes); S.migrations.training1 = true;
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
+  (function migrate4() { // бот на сайте с ИИ (2026-12-23)
+    if (S.migrations.siteBot1 || !Seed.siteBot) return;
+    const b = Seed.siteBot();
+    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.siteBot1 = true;
+    localStorage.setItem('bb_state', JSON.stringify(S));
+  })();
   let saveT = null;
   function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
