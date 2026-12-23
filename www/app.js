@@ -276,7 +276,7 @@
   function viewMore() {
     const item = (e, t, s, k) => '<div class="card" data-act="sub" data-sub="' + k + '"><span class="em">' + e + '</span><div class="grow"><div>' + t + '</div><div class="muted" style="font-weight:400">' + s + '</div></div></div>';
     return '<h1>Ещё</h1><p class="sub">Заметки, парк, отчёт и настройки</p><div class="menu">' +
-      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
+      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('🎨', 'Заявки малярам', asks().length ? asks().length + ' шт.' : 'спросить цену у всех', 'asks') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
       item('💡', 'Подсказки', 'что сделать дальше', 'hints') + item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('🤖', 'ИИ-помощник', AI.cfg().key ? 'чат с ИИ: ' + esc(AI.cfg().model) : 'подключить бесплатный ИИ', 'ai') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
   }
 
@@ -284,12 +284,39 @@
     const cur = Seed.shops.find((g) => g.id === UI.shop) || Seed.shops[0]; const ext = ' target="_blank" rel="noopener"';
     let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Мастера и запчасти</h1><div class="seg" style="margin-top:10px">' + Seed.shops.map((g) => '<button data-act="shoptab" data-g="' + g.id + '" class="' + (g === cur ? 'on' : '') + '">' + g.icon + ' ' + g.title + '</button>').join('') + '</div>';
     if (!cur.items.length) return h + '<div class="empty">Список ещё собирается.<br>Появится с обновлением приложения.</div>';
-    h += '<p class="sub">' + (cur.source || 'Контакты из Google Maps') + ', ' + cur.checked + '. Цены и наличие уточняй.</p>' + (cur.info ? '<div class="hint"><span>ℹ️</span><span>' + esc(cur.info) + '</span></div>' : '') + (cur.search ? '<a class="btn" style="display:block;margin-bottom:12px"' + ext + ' href="' + esc(cur.search) + '">Искать свежие</a>' : '');
+    h += '<p class="sub">' + (cur.source || 'Контакты из Google Maps') + ', ' + cur.checked + '. Цены и наличие уточняй.</p>' + (cur.id === 'paint' ? '<button class="btn" style="width:100%;margin-bottom:12px" data-act="goasks">Спросить цену у всех</button>' : '') + (cur.info ? '<div class="hint"><span>ℹ️</span><span>' + esc(cur.info) + '</span></div>' : '') + (cur.search ? '<a class="btn" style="display:block;margin-bottom:12px"' + ext + ' href="' + esc(cur.search) + '">Искать свежие</a>' : '');
     return h + cur.items.map((x) => {
       const map = x.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.name + ', ' + x.addr); const wa = waDigits(x.tel);
       return '<div class="card"><b>' + esc(x.name) + '</b>' + (x.rate ? ' <span class="muted">⭐ ' + esc(x.rate) + '</span>' : '') + '<div class="muted" style="margin-top:4px">' + esc(x.addr) + '</div>' + (x.kind || x.note ? '<div class="muted">' + esc([x.kind, x.note].filter(Boolean).join(' · ')) + '</div>' : '') +
         '<div class="btns" style="margin-top:10px"><a class="btn ghost" style="padding:11px 8px"' + ext + ' href="' + esc(x.link || map) + '">' + (x.link ? 'Открыть объявление' : 'Карта') + '</a>' + (wa ? '<a class="btn" style="padding:11px 8px"' + ext + ' href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' + (x.tel ? '<div class="muted" style="margin-top:8px">Тел. ' + esc(x.tel) + '</div>' : '') + '</div>';
     }).join('');
+  }
+
+  /* ---------- заявка малярам ---------- */
+  const MODELS = ['Aerox', 'Fazzio', 'Lexi', 'NMAX', 'XMAX', 'MT-15', 'MT-25', 'XSR', 'WR', 'PCX', 'ADV', 'Vario', 'Scoopy', 'Beat', 'KLX', 'Ninja 250', 'Ninja ZX'];
+  // [на экране, в сообщении мастеру]
+  const PARTS = [['Весь байк', 'full body'], ['Перед', 'bodi depan'], ['Бок левый', 'bodi samping kiri'], ['Бок правый', 'bodi samping kanan'], ['Хвост', 'bodi belakang'], ['Крыло переднее', 'spakbor depan'], ['Крыло заднее', 'spakbor belakang'], ['Накладка руля', 'cover setang'], ['Пол, центр', 'dek tengah'], ['Диски', 'velg']];
+  const painters = () => Seed.shops.find((g) => g.id === 'paint').items.filter((x) => waDigits(x.tel));
+  const asks = () => S.asks || (S.asks = []);
+  const askTitle = (a) => a.model + (a.year ? ' ' + a.year : '');
+  const askMsg = (a) => 'Selamat siang, Pak/Bu. Saya dari rental motor BigBee Bali. Kami mau cat ulang motor ' + askTitle(a) + ', bagian: ' + a.parts.map((i) => PARTS[i][1]).concat(a.extra || []).join(', ') + '. Foto kerusakan saya kirim di chat ini.\n1. Apakah bisa dikerjakan sekarang atau minggu ini?\n2. Berapa biayanya (total, rupiah)?\n3. Berapa hari pengerjaannya?\nKami punya beberapa motor, jadi harga murah dan hasil rapi sangat penting. Terima kasih.';
+  const busyTill = (tel) => { const d = asks().map((a) => (a.to[tel] || {}).busy || '').sort().pop() || ''; return d >= todayStr() ? d : ''; };
+  const rupiah = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ') + ' IDR';
+  function viewAsks() {
+    return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Заявки малярам</h1><button class="btn" style="width:100%;margin:10px 0" data-act="newask">+ Новая заявка</button>' +
+      (asks().length ? asks().map((a) => { const v = Object.values(a.to); return '<div class="card" data-act="openask" data-id="' + a.id + '"><b>' + esc(askTitle(a)) + '</b><div class="muted">' + esc(a.parts.map((i) => PARTS[i][0]).concat(a.extra || []).join(', ')) + '</div><div class="muted">' + esc(dayLabel(ymd(new Date(a.created))) + ' · открыто чатов: ' + v.filter((x) => x.sent).length + ' · ответов: ' + v.filter((x) => x.price || x.busy || x.days).length) + '</div></div>'; }).join('') : '<div class="empty">Выбери байк и детали, а приложение составит сообщение на индонезийском.</div>');
+  }
+  function viewAsk() {
+    const a = asks().find((x) => x.id === UI.sub.id); if (!a) return '';
+    const best = Math.min(...Object.values(a.to).map((x) => +x.price || Infinity));
+    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>' + esc(askTitle(a)) + '</h1><div class="field" style="margin-top:10px"><label>Сообщение (можно изменить)</label><textarea id="ask-t" rows="9">' + esc(a.text) + '</textarea></div><button class="btn ghost" style="width:100%" data-act="copyask">Скопировать текст</button>';
+    h += '<div class="hint" style="margin-top:12px"><span>📷</span><span>1. Нажми WhatsApp у каждого мастера и отправь текст.<br>2. Одному мастеру отправь фото из галереи.<br>3. Удержи эти фото, нажми «Переслать» и выбери остальных.</span></div><h2>Мастера</h2>';
+    h += painters().map((x) => {
+      const t = a.to[x.tel] || {}; const busy = busyTill(x.tel);
+      const info = [t.price && rupiah(t.price), t.days && t.days + ' дн.', t.note].filter(Boolean).join(' · ');
+      return '<div class="card"><div class="row"><div class="grow"><b>' + esc(x.name) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + '</div>' + (busy ? '<span class="pill st-fix">занят до ' + esc(dayLabel(busy)) + '</span>' : t.price && +t.price === best ? '<span class="pill st-free">дешевле всех</span>' : t.sent ? '<span class="pill st-rent">чат открыт</span>' : '') + '</div><div class="btns" style="margin-top:10px"><button class="btn ghost" style="padding:11px 8px" data-act="askreply" data-tel="' + esc(x.tel) + '">Ответ</button><a class="btn' + (t.sent || busy ? ' ghost' : '') + '" style="padding:11px 8px" target="_blank" rel="noopener" data-act="asksend" data-tel="' + esc(x.tel) + '" href="https://wa.me/' + waDigits(x.tel) + '">WhatsApp</a></div></div>';
+    }).join('');
+    return h + '<button class="btn danger" style="width:100%;margin-top:6px" data-act="delask">Удалить заявку</button>';
   }
 
   function viewNotes() {
@@ -448,10 +475,10 @@
     let h = '';
     if (UI.sub) {
       const k = UI.sub.t;
-      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
+      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
     } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'lists' ? viewLists() : viewMore();
     const v = $('#view'); const st = v.scrollTop; v.innerHTML = h; v.scrollTop = st;
-    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops'].includes(UI.sub.t) ? 'none' : 'flex';
+    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask'].includes(UI.sub.t) ? 'none' : 'flex';
   }
 
   /* ---------- листы ---------- */
@@ -607,6 +634,40 @@
     toggle(d, e) { e.stopPropagation(); toggle(d.id); },
     edit(d) { editTask(d.id); },
     sub(d) { UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
+    goasks() { UI.sub = { t: 'asks' }; render(); $('#view').scrollTop = 0; },
+    newask() {
+      const yr = new Date().getFullYear(); const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
+      const own = S.bikes.map((b) => opt('b:' + b.id, [b.model || 'Без модели', b.plate].filter(Boolean).join(' · '))).join('');
+      sheet('<h3>Новая заявка</h3><div class="grid2"><div class="field"><label>Байк</label><select id="k-m">' + (own ? '<optgroup label="Мой парк">' + own + '</optgroup>' : '') + '<optgroup label="Модели">' + MODELS.map((m) => opt('m:' + m, m)).join('') + '</optgroup>' + opt('other', 'Другая модель') + '</select></div><div class="field"><label>Год</label><select id="k-y">' + opt('', 'не знаю') + Array.from({ length: 15 }, (_, i) => opt(yr - i, yr - i)).join('') + '</select></div></div><div class="field" id="k-ow" style="display:none"><label>Модель</label><input id="k-o"></div><div class="field"><label>Что красить</label><div id="k-p" style="display:flex;flex-wrap:wrap;gap:8px">' + PARTS.map((x, i) => '<button class="btn ghost" style="padding:9px 12px;font-weight:600" data-i="' + i + '">' + x[0] + '</button>').join('') + '</div></div><div class="field"><label>Дополнительно (уйдёт мастеру как есть, лучше на индонезийском)</label><input id="k-e" placeholder="warna hitam doff"></div><button class="btn" style="width:100%" id="k-ok">Составить сообщение</button>', (el) => {
+        const on = new Set(); const m = $('#k-m', el);
+        const sync = () => { $('#k-ow', el).style.display = m.value === 'other' ? '' : 'none'; }; m.onchange = sync; sync();
+        el.querySelectorAll('#k-p button').forEach((b) => { b.onclick = () => { const i = +b.dataset.i; if (on.has(i)) on.delete(i); else on.add(i); b.classList.toggle('ghost', !on.has(i)); }; });
+        $('#k-ok', el).onclick = () => {
+          const bike = m.value.startsWith('b:') && S.bikes.find((b) => b.id === m.value.slice(2));
+          const model = bike ? bike.model : m.value === 'other' ? $('#k-o', el).value.trim() : m.value.slice(2); const extra = $('#k-e', el).value.trim();
+          if (!model) return toast('Укажи модель байка'); if (!on.size && !extra) return toast('Выбери, что красить');
+          const a = { id: uid('k'), model, year: $('#k-y', el).value, parts: [...on].sort((x, y) => x - y), extra, to: {}, created: Date.now() }; a.text = askMsg(a);
+          asks().unshift(a); save();
+          // открыть заявку только после отката истории, иначе кнопка «назад» собьётся
+          window.addEventListener('popstate', () => A.openask({ id: a.id }), { once: true }); closeTop();
+        };
+      });
+    },
+    openask(d) { UI.sub = { t: 'ask', id: d.id }; pushLayer(() => { UI.sub = { t: 'asks' }; render(); }); render(); $('#view').scrollTop = 0; },
+    copyask() { const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value; save(); copy(a.text); },
+    asksend(d, e) {
+      const el = e.target.closest('a');
+      const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value;
+      el.href = 'https://wa.me/' + waDigits(d.tel) + '?text=' + encodeURIComponent(a.text);
+      a.to[d.tel] = Object.assign({}, a.to[d.tel], { sent: Date.now() }); save(); setTimeout(render, 400);
+    },
+    askreply(d) {
+      const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value; const t = a.to[d.tel] || {};
+      sheet('<h3>Ответ мастера</h3><div class="grid2"><div class="field"><label>Цена, IDR</label><input id="r-p" inputmode="numeric" value="' + esc(t.price) + '"></div><div class="field"><label>Срок, дней</label><input id="r-d" inputmode="numeric" value="' + esc(t.days) + '"></div></div><div class="field"><label>Занят до</label><input type="date" id="r-b" value="' + esc(t.busy) + '"></div><div class="field"><label>Заметка</label><input id="r-n" value="' + esc(t.note) + '"></div><button class="btn" style="width:100%" id="r-ok">Сохранить</button>', (el) => {
+        $('#r-ok', el).onclick = () => { a.to[d.tel] = Object.assign({}, a.to[d.tel], { price: $('#r-p', el).value.replace(/\D/g, ''), days: $('#r-d', el).value.replace(/\D/g, ''), busy: $('#r-b', el).value, note: $('#r-n', el).value.trim() }); save(); closeTop(); render(); };
+      });
+    },
+    delask() { if (!confirm('Удалить заявку?')) return; S.asks = asks().filter((x) => x.id !== UI.sub.id); save(); closeTop(); },
     shoptab(d) { UI.shop = d.g; render(); },
     back() { closeTop(); },
     calprev() { UI.calMonth = new Date(UI.calMonth.getFullYear(), UI.calMonth.getMonth() - 1, 1); render(); },
