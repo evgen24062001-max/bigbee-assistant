@@ -276,8 +276,20 @@
   function viewMore() {
     const item = (e, t, s, k) => '<div class="card" data-act="sub" data-sub="' + k + '"><span class="em">' + e + '</span><div class="grow"><div>' + t + '</div><div class="muted" style="font-weight:400">' + s + '</div></div></div>';
     return '<h1>Ещё</h1><p class="sub">Заметки, парк, отчёт и настройки</p><div class="menu">' +
-      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
+      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
       item('💡', 'Подсказки', 'что сделать дальше', 'hints') + item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('🤖', 'ИИ-помощник', AI.cfg().key ? 'чат с ИИ: ' + esc(AI.cfg().model) : 'подключить бесплатный ИИ', 'ai') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
+  }
+
+  function viewShops() {
+    const cur = Seed.shops.find((g) => g.id === UI.shop) || Seed.shops[0]; const ext = ' target="_blank" rel="noopener"';
+    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Мастера и запчасти</h1><div class="seg" style="margin-top:10px">' + Seed.shops.map((g) => '<button data-act="shoptab" data-g="' + g.id + '" class="' + (g === cur ? 'on' : '') + '">' + g.icon + ' ' + g.title + '</button>').join('') + '</div>';
+    if (!cur.items.length) return h + '<div class="empty">Список ещё собирается.<br>Появится с обновлением приложения.</div>';
+    h += '<p class="sub">Контакты из Google Maps, ' + cur.checked + '. Цены уточняй у мастера.</p>';
+    return h + cur.items.map((x) => {
+      const map = x.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.name + ', ' + x.addr); const wa = waDigits(x.tel);
+      return '<div class="card"><b>' + esc(x.name) + '</b>' + (x.rate ? ' <span class="muted">⭐ ' + esc(x.rate) + '</span>' : '') + '<div class="muted" style="margin-top:4px">' + esc(x.addr) + '</div>' + (x.note ? '<div class="muted">' + esc(x.note) + '</div>' : '') +
+        '<div class="btns" style="margin-top:10px"><a class="btn ghost" style="padding:11px 8px"' + ext + ' href="' + esc(map) + '">Карта</a>' + (wa ? '<a class="btn" style="padding:11px 8px"' + ext + ' href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' + (x.tel ? '<div class="muted" style="margin-top:8px">Тел. ' + esc(x.tel) + '</div>' : '') + '</div>';
+    }).join('');
   }
 
   function viewNotes() {
@@ -436,10 +448,10 @@
     let h = '';
     if (UI.sub) {
       const k = UI.sub.t;
-      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
+      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
     } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'lists' ? viewLists() : viewMore();
     const v = $('#view'); const st = v.scrollTop; v.innerHTML = h; v.scrollTop = st;
-    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai'].includes(UI.sub.t) ? 'none' : 'flex';
+    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops'].includes(UI.sub.t) ? 'none' : 'flex';
   }
 
   /* ---------- листы ---------- */
@@ -595,6 +607,7 @@
     toggle(d, e) { e.stopPropagation(); toggle(d.id); },
     edit(d) { editTask(d.id); },
     sub(d) { UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
+    shoptab(d) { UI.shop = d.g; render(); },
     back() { closeTop(); },
     calprev() { UI.calMonth = new Date(UI.calMonth.getFullYear(), UI.calMonth.getMonth() - 1, 1); render(); },
     calnext() { UI.calMonth = new Date(UI.calMonth.getFullYear(), UI.calMonth.getMonth() + 1, 1); render(); },

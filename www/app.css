@@ -73,6 +73,7 @@ nav button.on .ic{background:var(--accent-soft)}
 .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn{background:var(--accent);color:var(--accent-ink);font-weight:700;border-radius:14px;padding:13px 18px;text-align:center}
+a.btn{text-decoration:none}
 .btn.ghost{background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .btn.danger{background:rgba(214,69,61,.12);color:var(--bad)}
 .btns{display:flex;gap:10px;margin-top:6px}.btns .btn{flex:1}

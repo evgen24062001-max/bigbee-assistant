@@ -571,5 +571,18 @@
       ] },
     };
   }
-  root.Seed = { seed, id, backlog, journey, training, siteBot };
+  /* Справочник мастеров: публичные контакты с карточек Google Maps. В данные пользователя не копируется, обновляется вместе с приложением. */
+  const shops = [
+    { id: 'paint', icon: '🎨', title: 'Малярки', checked: '23.12.2026', items: [
+      { name: 'Rudy Paint Bali', addr: 'Jl. Raya Kedampang gg Kapeka 8, Kerobokan', tel: '0896-0669-4606', rate: '4,8 (39)', note: 'ближе всех к Керобокану' },
+      { name: 'Oasis Paint (Cat Motor)', addr: 'Jl. Pulau Saelus 43, Denpasar', tel: '0853-3842-6278', rate: '4,8 (105)', note: 'больше всего отзывов, до 17:00' },
+      { name: 'Wolu Paint', addr: 'Jl. Nusa Kambangan 88, Dauh Puri Kauh, Denpasar Barat', tel: '0813-3871-0058', rate: '5,0 (56)', note: 'красят детали, до 00:00' },
+      { name: 're-colour paint motor bike', addr: 'Jl. Segara Wangi Gg. I, Denpasar', tel: '0859-5417-1893', rate: '4,9 (41)', note: '' },
+      { name: 'Pranata Motor Cat & Body Repair', addr: 'Jl. Taman Sari Gg. Danumerta 69, Denpasar', tel: '0815-5711-168', rate: '4,7 (46)', note: 'номер короткий, может не сработать' },
+      { name: 'Sahabat Repaint Bengkel Cat Motor', addr: 'Jl. Imam Bonjol Gg. Air Mancur 47, Denpasar', tel: '0896-0639-6669', rate: '5,0 (28)', note: 'до 19:00' },
+      { name: 'Blz Paint', addr: 'Jl. Kusuma Bangsa V, Pemecutan Kaja, Denpasar Utara', tel: '0818-0373-8309', rate: '5,0 (2)', note: 'всего 2 отзыва' },
+    ] },
+    { id: 'parts', icon: '🔩', title: 'Разборки', checked: '', items: [] },
+  ];
+  root.Seed = { seed, id, backlog, journey, training, siteBot, shops };
 })(window);
