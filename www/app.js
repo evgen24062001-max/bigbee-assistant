@@ -276,7 +276,7 @@
   function viewMore() {
     const item = (e, t, s, k) => '<div class="card" data-act="sub" data-sub="' + k + '"><span class="em">' + e + '</span><div class="grow"><div>' + t + '</div><div class="muted" style="font-weight:400">' + s + '</div></div></div>';
     return '<h1>Ещё</h1><p class="sub">Заметки, парк, отчёт и настройки</p><div class="menu">' +
-      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('🎨', 'Заявки малярам', asks().length ? asks().length + ' шт.' : 'спросить цену у всех', 'asks') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
+      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('💰', 'Цены', 'аренда и Damage Protection', 'prices') + item('🎨', 'Заявки малярам', asks().length ? asks().length + ' шт.' : 'спросить цену у всех', 'asks') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
       item('💡', 'Подсказки', 'что сделать дальше', 'hints') + item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('🤖', 'ИИ-помощник', AI.cfg().key ? 'чат с ИИ: ' + esc(AI.cfg().model) : 'подключить бесплатный ИИ', 'ai') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
   }
 
@@ -317,6 +317,20 @@
       return '<div class="card"><div class="row"><div class="grow"><b>' + esc(x.name) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + '</div>' + (busy ? '<span class="pill st-fix">занят до ' + esc(dayLabel(busy)) + '</span>' : t.price && +t.price === best ? '<span class="pill st-free">дешевле всех</span>' : t.sent ? '<span class="pill st-rent">чат открыт</span>' : '') + '</div><div class="btns" style="margin-top:10px"><button class="btn ghost" style="padding:11px 8px" data-act="askreply" data-tel="' + esc(x.tel) + '">Ответ</button><a class="btn' + (t.sent || busy ? ' ghost' : '') + '" style="padding:11px 8px" target="_blank" rel="noopener" data-act="asksend" data-tel="' + esc(x.tel) + '" href="https://wa.me/' + waDigits(x.tel) + '">WhatsApp</a></div></div>';
     }).join('');
     return h + '<button class="btn danger" style="width:100%;margin-top:6px" data-act="delask">Удалить заявку</button>';
+  }
+
+  /* ---------- цены ---------- */
+  const DP = ['Пакет 1', 'Пакет 2', 'Пакет 3']; // цены вводит пользователь, они остаются на телефоне
+  function viewPrices() {
+    const P = Seed.prices; const n = (v) => (v ? (v / 1e6).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : '—'); const cell = 'width:54px;text-align:right;flex:none';
+    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Цены</h1><p class="sub">Аренда с сайта, ' + P.checked + '. Цены «от», млн IDR за весь период.</p>';
+    P.groups.forEach((g) => {
+      h += '<h2>' + g[0] + '</h2><div class="card"><div class="li muted" style="gap:4px;font-size:13px"><div class="tx">Модель</div><div style="' + cell + '">3 дня</div><div style="' + cell + '">Неделя</div><div style="' + cell + '">Месяц</div></div>' +
+        g[1].map((x) => '<div class="li" style="gap:4px"><div class="tx" style="flex:1">' + esc(x[0]) + '</div>' + [1, 2, 3].map((i) => '<div style="' + cell + ';font-weight:600">' + n(x[i]) + '</div>').join('') + '</div>').join('') + '</div>';
+    });
+    h += '<h2>Damage Protection</h2>' + DP.map((t, i) => { const d = (S.dp || {})[i] || {}; return '<div class="card" data-act="editdp" data-i="' + i + '"><div class="row"><div class="grow"><b>' + t + '</b><div class="muted">' + esc(d.terms || 'условия не заданы') + '</div></div><b>' + (d.price ? esc(rupiah(d.price)) : '<span class="muted">цена не задана</span>') + '</b></div></div>'; }).join('') +
+      '<p class="sub">На сайте цен защиты нет. Нажми на пакет, чтобы вписать цену: она останется только на этом телефоне.</p>';
+    return h + '<h2>Условия с сайта</h2><div class="card">Минимум 3 дня.<br>Депозит зависит от байка, возвращается, если байк вернули в том же состоянии.<br>Доставка оплачивается отдельно.<br>Оплата при выдаче: наличные, перевод или карта.</div><a class="btn ghost" style="display:block" target="_blank" rel="noopener" href="' + P.site + '">Открыть на сайте</a>';
   }
 
   function viewNotes() {
@@ -475,10 +489,10 @@
     let h = '';
     if (UI.sub) {
       const k = UI.sub.t;
-      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
+      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'prices' ? viewPrices() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
     } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'lists' ? viewLists() : viewMore();
     const v = $('#view'); const st = v.scrollTop; v.innerHTML = h; v.scrollTop = st;
-    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask'].includes(UI.sub.t) ? 'none' : 'flex';
+    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask', 'prices'].includes(UI.sub.t) ? 'none' : 'flex';
   }
 
   /* ---------- листы ---------- */
@@ -634,6 +648,12 @@
     toggle(d, e) { e.stopPropagation(); toggle(d.id); },
     edit(d) { editTask(d.id); },
     sub(d) { UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
+    editdp(d) {
+      const c = (S.dp || {})[d.i] || {};
+      sheet('<h3>Damage Protection: ' + DP[d.i] + '</h3><div class="field"><label>Цена, IDR</label><input id="dp-p" inputmode="numeric" value="' + esc(c.price) + '"></div><div class="field"><label>Условия: за день или за аренду, что покрывает</label><textarea id="dp-t" rows="3">' + esc(c.terms) + '</textarea></div><button class="btn" style="width:100%" id="dp-ok">Сохранить</button>', (el) => {
+        $('#dp-ok', el).onclick = () => { S.dp = Object.assign({}, S.dp, { [d.i]: { price: $('#dp-p', el).value.replace(/\D/g, ''), terms: $('#dp-t', el).value.trim() } }); save(); closeTop(); render(); };
+      });
+    },
     goasks() { UI.sub = { t: 'asks' }; render(); $('#view').scrollTop = 0; },
     newask() {
       const yr = new Date().getFullYear(); const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
