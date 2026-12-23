@@ -594,6 +594,19 @@
       { name: 'SiTepat Digital Motoshop Komodo', addr: 'Jl. Pulau Komodo 20, Denpasar', tel: '0857-9247-5153', rate: '4,8 (664)', kind: 'новые запчасти', note: 'магазин запчастей (вероятно новые)', map: 'https://www.google.com/maps/search/?api=1&query=-8.6776203,115.2112506' },
       { name: 'Tiga Berlian Motor', addr: 'Jl. Teuku Umar 150, Denpasar', tel: '0812-3948-179', rate: '4,2 (839)', kind: 'новые запчасти', note: 'магазин запчастей (вероятно новые); номер короткий, проверить', map: 'https://www.google.com/maps/search/?api=1&query=-8.676331,115.2064086' },
     ] },
+    { id: 'fb', icon: '🛒', title: 'Facebook', checked: '23.12.2026', source: 'Объявления с Facebook Marketplace', info: 'Объявления быстро исчезают. Если ссылка не открылась, нажми «Искать свежие».', search: 'https://www.facebook.com/marketplace/denpasar/search?query=body%20motor%20bekas', items: [
+      { name: 'Menjual segala jenis dek motor', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'вероятно разборка, пластик разных байков', link: 'https://www.facebook.com/marketplace/item/1410411990762607/' },
+      { name: 'MENJUAL SEGALA JENIS DEK MOTOR SCOPIY BARANG ORI', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'оригинальный пластик Scoopy', link: 'https://www.facebook.com/marketplace/item/1153048043789723/' },
+      { name: 'Cuci gudang part motor', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'распродажа склада запчастей', link: 'https://www.facebook.com/marketplace/item/3156088108116396/' },
+      { name: 'Jual body motor untuk motor Vario karbu 110', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'пластик Vario 110', link: 'https://www.facebook.com/marketplace/item/29881989651403893/' },
+      { name: 'Menjual Dek motor Beat karbu', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'пластик Beat', link: 'https://www.facebook.com/marketplace/item/1187898810473141/' },
+      { name: 'body kasar ori kzr', addr: 'Denpasar', tel: '', kind: 'цена не указана', note: 'необработанный оригинальный пластик', link: 'https://www.facebook.com/marketplace/item/1366358153032077/' },
+      { name: 'Spearpart body motor Fazzio pearl/mutiara', addr: 'Denpasar', tel: '', kind: '350 000 IDR', note: 'пластик Fazzio', link: 'https://www.facebook.com/marketplace/item/2651285725294296/' },
+      { name: 'Body motor Yamaha Lexi (copotan)', addr: 'Badung', tel: '', kind: 'цена не указана', note: 'снятый пластик Lexi', link: 'https://www.facebook.com/marketplace/item/3697229180429433/' },
+      { name: 'Body NMAX gen 2', addr: 'Denpasar', tel: '', kind: '900 000 IDR', note: 'под перекраску, 2 комплекта', link: 'https://www.facebook.com/marketplace/item/1180701487944297/' },
+      { name: 'Cat body motor, bemper mobil, velg dll', addr: 'Ketewel (Gianyar)', tel: '', kind: '200 000 IDR', note: 'покраска, возможный маляр, но далеко от Big B', link: 'https://www.facebook.com/marketplace/item/1194192106504773/' },
+      { name: 'Dijual part motor bekas custom caferacer', addr: 'Ketewel', tel: '', kind: 'цена не указана', note: 'кастом, не для скутеров', link: 'https://www.facebook.com/marketplace/item/1563807058778474/' },
+    ] },
   ];
   root.Seed = { seed, id, backlog, journey, training, siteBot, shops };
 })(window);

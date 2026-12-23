@@ -284,11 +284,11 @@
     const cur = Seed.shops.find((g) => g.id === UI.shop) || Seed.shops[0]; const ext = ' target="_blank" rel="noopener"';
     let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Мастера и запчасти</h1><div class="seg" style="margin-top:10px">' + Seed.shops.map((g) => '<button data-act="shoptab" data-g="' + g.id + '" class="' + (g === cur ? 'on' : '') + '">' + g.icon + ' ' + g.title + '</button>').join('') + '</div>';
     if (!cur.items.length) return h + '<div class="empty">Список ещё собирается.<br>Появится с обновлением приложения.</div>';
-    h += '<p class="sub">Контакты из Google Maps, ' + cur.checked + '. Цены и наличие уточняй.</p>' + (cur.info ? '<div class="hint"><span>ℹ️</span><span>' + esc(cur.info) + '</span></div>' : '');
+    h += '<p class="sub">' + (cur.source || 'Контакты из Google Maps') + ', ' + cur.checked + '. Цены и наличие уточняй.</p>' + (cur.info ? '<div class="hint"><span>ℹ️</span><span>' + esc(cur.info) + '</span></div>' : '') + (cur.search ? '<a class="btn" style="display:block;margin-bottom:12px"' + ext + ' href="' + esc(cur.search) + '">Искать свежие</a>' : '');
     return h + cur.items.map((x) => {
       const map = x.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.name + ', ' + x.addr); const wa = waDigits(x.tel);
       return '<div class="card"><b>' + esc(x.name) + '</b>' + (x.rate ? ' <span class="muted">⭐ ' + esc(x.rate) + '</span>' : '') + '<div class="muted" style="margin-top:4px">' + esc(x.addr) + '</div>' + (x.kind || x.note ? '<div class="muted">' + esc([x.kind, x.note].filter(Boolean).join(' · ')) + '</div>' : '') +
-        '<div class="btns" style="margin-top:10px"><a class="btn ghost" style="padding:11px 8px"' + ext + ' href="' + esc(map) + '">Карта</a>' + (wa ? '<a class="btn" style="padding:11px 8px"' + ext + ' href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' + (x.tel ? '<div class="muted" style="margin-top:8px">Тел. ' + esc(x.tel) + '</div>' : '') + '</div>';
+        '<div class="btns" style="margin-top:10px"><a class="btn ghost" style="padding:11px 8px"' + ext + ' href="' + esc(x.link || map) + '">' + (x.link ? 'Открыть объявление' : 'Карта') + '</a>' + (wa ? '<a class="btn" style="padding:11px 8px"' + ext + ' href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' + (x.tel ? '<div class="muted" style="margin-top:8px">Тел. ' + esc(x.tel) + '</div>' : '') + '</div>';
     }).join('');
   }
 
