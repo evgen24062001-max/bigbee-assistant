@@ -430,7 +430,7 @@
 
 
   /* боты и серверы: список, стадии, заметки; наполняется приватно */
-  const BSTG = [['idea', 'идея'], ['dev', 'разработка'], ['test', 'тест'], ['work', 'работает'], ['pause', 'пауза']];
+  const BSTG = [['idea', 'идея'], ['dev', 'разработка'], ['test', 'тест'], ['wait', 'ждёт меня'], ['work', 'работает'], ['off', 'отключается'], ['pause', 'пауза']];
   const bots = () => S.bots || (S.bots = []);
   function viewBots() {
     const card = (b) => '<div class="card" data-act="editbot" data-id="' + b.id + '"><div class="row"><div class="grow"><b>' + esc(b.name) + '</b><div class="muted">' + esc([b.kind, b.host].filter(Boolean).join(' · ')) + '</div>' + (b.note ? '<div class="muted" style="margin-top:4px">' + esc(b.note) + '</div>' : '') + '</div><span class="stg s-' + (b.stage === 'dev' ? 'test' : b.stage) + '">' + esc((BSTG.find((x) => x[0] === b.stage) || BSTG[0])[1]) + '</span></div></div>';
