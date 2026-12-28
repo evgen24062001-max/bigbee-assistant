@@ -20,7 +20,7 @@
 /* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
 (function () {
   var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
-  var BUNDLED_V = 23;
+  var BUNDLED_V = 24;
   var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
   var ls = window.localStorage;
   function inject(files) {
@@ -37,7 +37,22 @@
   var start = ota && ota.v > BUNDLED_V && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
     ? (ls.setItem('bb_ota_try', '1'), cur = ota.v, Promise.resolve(ota.files)) : getLocal();
   window.__bbV = cur;
+  /* Личные данные, вложенные только в APK (personal.json, в репозитории его нет): добавляются один раз, ничего не заменяя */
+  function addPersonal() {
+    return fetch('personal.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.key || ls.getItem('bb_personal') === d.key) return;
+      var s = JSON.parse(ls.getItem('bb_state')); if (!s) return;
+      ['projects', 'tasks', 'notes', 'books', 'lists', 'bots'].forEach(function (k) {
+        if (!Array.isArray(d[k])) return; s[k] = s[k] || [];
+        d[k].forEach(function (x) {
+          if (!s[k].some(function (y) { return y.id === x.id || (k === 'projects' && y.name === x.name); })) s[k].push(x);
+        });
+      });
+      ls.setItem('bb_state', JSON.stringify(s)); ls.setItem('bb_personal', d.key); location.reload();
+    }).catch(function () {});
+  }
   start.then(inject).then(function () {
+    addPersonal();
     var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 8000);
     fetch(BASE + 'bundle.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.json(); }).then(function (b) {
       if (!b || !b.v || b.v <= cur || !b.files) return;

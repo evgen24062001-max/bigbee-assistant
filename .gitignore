@@ -1,0 +1,4 @@
+www/personal.json
+node_modules/
+*.jks
+key.properties
