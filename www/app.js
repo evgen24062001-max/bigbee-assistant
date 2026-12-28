@@ -13,40 +13,20 @@
     const s = Seed.seed(ymd(new Date())); localStorage.setItem('bb_state', JSON.stringify(s)); return s;
   }
   let S = load();
-  (function migrate() { // разовое добавление списка дел из заметки (2026-12-21)
+  (function migrations() { // v22: нейтральная заготовка, BigBee удалён (копия данных сохраняется)
     S.migrations = S.migrations || {};
-    if (S.migrations.backlog1 || !Seed.backlog) return;
-    const b = Seed.backlog(ymd(new Date()));
-    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.backlog1 = true;
+    if (!S.projects) { S.projects = Seed.projects(); S.timers = []; S.books = Seed.books(); S.bots = []; S.psy = { mood: [], thoughts: [], journal: [], pin: '' }; S.plan = { goals: '' }; }
+    if (!S.migrations.life2) {
+      try { localStorage.setItem('bb_backup_life2', JSON.stringify(S)); } catch (e) {}
+      const BT = ['План недели', 'BigBee', 'Контроль', 'Бот', 'Клиенты']; const NT = ['Принципы недели', 'Правила команды (выдача и возврат)', 'Шапка выдачи (копировать в чат)', 'Обучение: как выдать байк (скрипт)', 'Обучение: возврат байка и повреждения', 'Шаблоны ответов клиентам (RU и EN)', 'Памятка: авария, кража, поломка', 'Как обучать нового сотрудника (5 дней)', 'Контроль: что смотреть и как часто', 'Автоматизация: что и в каком порядке', 'Идеи для роста (идея)'];
+      S.tasks = S.tasks.filter((t) => !t.bikeId && !BT.includes(t.tag));
+      S.lists = S.lists.filter((l) => !['template', 'plan', 'audit', 'run'].includes(l.kind));
+      S.notes = S.notes.filter((n) => !NT.includes(n.title));
+      S.projects = S.projects.filter((p) => p.name !== 'BigBee (архив)');
+      delete S.bikes; delete S.asks; delete S.reports;
+      S.migrations.life2 = true;
+    }
     localStorage.setItem('bb_state', JSON.stringify(S));
-  })();
-  (function migrate2() { // доска «Путь клиента» (2026-12-22)
-    S.migrations = S.migrations || {};
-    if (S.migrations.journey1 || !Seed.journey) return;
-    const b = Seed.journey(ymd(new Date()));
-    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push.apply(S.lists, b.lists); S.migrations.journey1 = true;
-    localStorage.setItem('bb_state', JSON.stringify(S));
-  })();
-  (function migrate3() { // обучение, контроль, автоматизация (2026-12-22)
-    S.migrations = S.migrations || {};
-    if (S.migrations.training1 || !Seed.training) return;
-    const b = Seed.training(ymd(new Date()));
-    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push.apply(S.lists, b.lists); S.notes.push.apply(S.notes, b.notes); S.migrations.training1 = true;
-    localStorage.setItem('bb_state', JSON.stringify(S));
-  })();
-  (function migrate4() { // бот на сайте с ИИ (2026-12-23)
-    if (S.migrations.siteBot1 || !Seed.siteBot) return;
-    const b = Seed.siteBot();
-    S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.siteBot1 = true;
-    localStorage.setItem('bb_state', JSON.stringify(S));
-  })();
-  (function life1() { // v20: проекты, таймеры, книги; старые данные не трогаем
-    S.migrations = S.migrations || {}; if (S.migrations.life1) return;
-    const tags = []; S.tasks.forEach((t) => { if (t.tag && !tags.includes(t.tag)) tags.push(t.tag); });
-    S.projects = S.projects || Seed.projects();
-    if (tags.length || S.bikes.length) S.projects.push({ id: Seed.id('p'), name: 'BigBee (архив)', emoji: '🗄️', sep: true, tags });
-    S.timers = S.timers || []; S.books = S.books || Seed.books(); S.bots = S.bots || []; S.psy = S.psy || { mood: [], thoughts: [], journal: [], pin: '' }; S.plan = S.plan || { goals: '' };
-    S.migrations.life1 = true; localStorage.setItem('bb_state', JSON.stringify(S));
   })();
   let saveT = null;
   function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
@@ -126,61 +106,8 @@
   const byDue = (a, b) => (a.date ? dt(a) : 9e15) - (b.date ? dt(b) : 9e15);
 
   /* ---------- связь с клиентом: за 2 дня до конца аренды ---------- */
-  const REMIND_DAYS = 2;
-  const waDigits = (v) => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('08')) d = '62' + d.slice(1); return d.length >= 8 && d[0] !== '0' ? d : ''; };
-  const tgName = (v) => { const m = String(v || '').trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([A-Za-z]\w{3,31})\/?$/); return m ? m[1] : ''; };
-  function clientMsg(b) {
-    const en = b.lang !== 'ru'; const d = new Date(b.until + 'T12:00:00').toLocaleDateString(en ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long' });
-    const n = b.client ? ' ' + b.client : ''; const m = b.model ? ' ' + b.model : '';
-    return en ? 'Hi' + n + '! This is BigBee Bali. How are you, is everything OK with the bike' + (m ? ' (' + b.model + ')' : '') + '? Your rental ends on ' + d + '. Would you like to extend it, or will you return the bike? If you are returning it, what time suits you?'
-      : 'Здравствуйте' + (n ? ',' + n : '') + '! Это BigBee Bali. Как ваши дела, всё ли хорошо с байком' + m + '? Ваша аренда заканчивается ' + d + '. Хотите продлить или будете возвращать байк? Если возвращаете, в какое время вам удобно?';
-  }
-  const remTask = (b) => S.tasks.find((t) => t.bikeId === b.id && !t.done);
-  const dropRemind = (b) => { S.tasks = S.tasks.filter((t) => t.done || t.bikeId !== b.id); };
-  // Имя и контакт клиента в задачу не пишем: названия задач уходят в сводку и в ИИ-чат
-  function syncRemind(b) {
-    if (b.status !== 'В аренде' || !b.until) { dropRemind(b); b.remFor = ''; return; }
-    const title = 'Написать клиенту: ' + ([b.model, b.plate].filter(Boolean).join(' ') || 'байк') + ', аренда до ' + b.until.split('-').reverse().slice(0, 2).join('.');
-    if (b.remFor === b.until) { const t = remTask(b); if (t) t.title = title; return; }
-    dropRemind(b); b.remFor = b.until; b.remAt = Date.now();
-    const at = ymd(addDays(new Date(b.until + 'T12:00:00'), -REMIND_DAYS)); const late = at <= todayStr();
-    S.tasks.unshift(newTask({ title, date: late ? todayStr() : at, time: late ? null : '10:00', priority: 1 }, { tag: 'Клиенты', bikeId: b.id, notes: 'Спросить: продлит или вернёт байк, всё ли хорошо. Готовый текст: «Сегодня → Кому написать».' }));
-  }
-  function toContact() {
-    const lim = ymd(addDays(new Date(), REMIND_DAYS));
-    return S.bikes.filter((b) => b.status === 'В аренде' && b.until && b.until <= lim && b.asked !== b.until && !S.tasks.some((t) => t.bikeId === b.id && t.done && b.remFor === b.until && t.created >= (b.remAt || 0))).sort((a, b) => (a.until < b.until ? -1 : 1));
-  }
-
   /* ---------- подсказки ---------- */
   function listProgress(l) { let a = 0, b = 0; l.groups.forEach((g) => g.items.forEach((i) => { b++; if (i.done) a++; })); return { done: a, total: b, pct: b ? Math.round((a / b) * 100) : 0 }; }
-  function hints() {
-    const H = []; const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done && !isSep(t));
-    const over = open.filter(isOver).sort(byDue); const today = open.filter((t) => t.date === td);
-    const undated = open.filter((t) => !t.date);
-    if (over.length) H.push({ i: '⏰', t: 'Просрочено задач: ' + over.length + '. Начни с «' + over[0].title + '»: сделай, перенеси или удали, чтобы список не давил.' });
-    if (today.length > 7) H.push({ i: '⚖️', t: 'На сегодня ' + today.length + ' задач. Это много: выбери 3 главные, остальное перенеси на завтра.' });
-    if (!today.length && !over.length) H.push({ i: '🎯', t: 'На сегодня задач нет. Надиктуй 1–3 главных шага голосом, чтобы день не ушёл на мелочи.' });
-    if (undated.length > 3) H.push({ i: '📌', t: 'Задач без срока: ' + undated.length + '. Без дедлайна приложение не напомнит. Открой «Все» и назначь даты.' });
-    const plan = S.lists.find((l) => l.kind === 'plan');
-    if (plan && S.settings.planStart) {
-      const idx = Math.floor((new Date(td + 'T12:00:00') - new Date(S.settings.planStart + 'T12:00:00')) / 864e5);
-      if (idx >= 0 && idx < 7) {
-        let exp = 0, got = 0; plan.groups.forEach((g, gi) => g.items.forEach((it) => { if (gi < idx) { exp++; if (it.done) got++; } }));
-        if (exp && got < exp) H.push({ i: '🗓️', t: 'По плану недели не закрыто пунктов за прошлые дни: ' + (exp - got) + '. Сегодня день ' + (idx + 1) + ': вернись к ним коротко или осознанно перенеси.' });
-        else if (idx > 0) H.push({ i: '✅', t: 'По плану недели идёшь вовремя. Сегодня день ' + (idx + 1) + '.' });
-        if (idx === 4 || idx === 5) { if (!S.reports.length) H.push({ i: '📊', t: 'Пора заполнить недельный отчёт: «Ещё → Недельный отчёт». Цифры только с источником.' }); }
-        if (idx === 6) H.push({ i: '🎤', t: 'Сегодня презентация владельцу. Открой чек-лист «День 7» и проговори её вслух один раз.' });
-      }
-    }
-    const runs = S.lists.filter((l) => l.kind === 'run' && listProgress(l).pct < 100 && Date.now() - l.created > 864e5);
-    if (runs.length) H.push({ i: '🔑', t: 'Есть незакрытые чек-листы выдачи или возврата старше суток: ' + runs.length + '. Закрой, пока помнишь детали.' });
-    const fix = S.bikes.filter((b) => b.status === 'Ремонт').length;
-    if (fix) H.push({ i: '🔧', t: 'Байков в ремонте: ' + fix + '. Уточни сроки по каждому: день простоя это потерянная аренда.' });
-    if (!S.bikes.length) H.push({ i: '🏍️', t: 'Парк пока пуст. Внеси байки в «Ещё → Парк байков», это основа всех цифр для отчёта.' });
-    if (now.getHours() >= 20) H.push({ i: '🌙', t: 'Закрой день: отметь сделанное, перенеси оставшееся и запиши 3 строки заметок: что нашёл, что спросить завтра.' });
-    if (now.getHours() < 11 && today.length > 1) H.push({ i: '☀️', t: 'Утром выбери одну главную задачу дня и сделай её первой, до чатов и звонков.' });
-    return H;
-  }
   function summaryText() {
     const open = S.tasks.filter((t) => !t.done && !isSep(t)); const L = ['Сводка из приложения-помощника, ' + new Date().toLocaleString('ru-RU', { dateStyle: 'full', timeStyle: 'short' }), ''];
     L.push('Просрочено: ' + open.filter(isOver).map((t) => t.title).join('; ') || '-');
@@ -188,8 +115,6 @@
     L.push('Без срока: ' + (open.filter((t) => !t.date).map((t) => t.title).join('; ') || 'нет'));
     L.push('Выполнено сегодня: ' + logToday());
     S.lists.filter((l) => l.kind !== 'template').forEach((l) => { const p = listProgress(l); L.push('Чек-лист «' + l.title + '»: ' + p.done + '/' + p.total); });
-    const b = S.bikes; if (b.length) L.push('Парк: всего ' + b.length + ', свободно ' + b.filter((x) => x.status === 'Свободен').length + ', в аренде ' + b.filter((x) => x.status === 'В аренде').length + ', ремонт ' + b.filter((x) => x.status === 'Ремонт').length);
-    const r = S.reports[0]; if (r) L.push('', 'Последний отчёт:', r.text);
     return L.join('\n');
   }
 
@@ -205,7 +130,7 @@
   function renderNav() { $('#nav').innerHTML = tabs.map((t) => '<button data-act="tab" data-tab="' + t[0] + '" class="' + (UI.tab === t[0] && !UI.sub ? 'on' : '') + '"><span class="ic">' + t[2] + '</span>' + t[1] + '</button>').join(''); }
 
   function viewToday() {
-    const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done);
+    const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done && !isSep(t));
     const todayOpen = open.filter((t) => t.date === td).length; const dn = logToday(); const tot = todayOpen + dn + open.filter(isOver).length;
     const pct = tot ? dn / tot : 0; const C = 2 * Math.PI * 30;
     const hs = [];
@@ -290,45 +215,11 @@
       item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
   }
 
-  function viewShops() {
-    const cur = Seed.shops.find((g) => g.id === UI.shop) || Seed.shops[0]; const ext = ' target="_blank" rel="noopener"';
-    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Мастера и запчасти</h1><div class="seg" style="margin-top:10px">' + Seed.shops.map((g) => '<button data-act="shoptab" data-g="' + g.id + '" class="' + (g === cur ? 'on' : '') + '">' + g.icon + ' ' + g.title + '</button>').join('') + '</div>';
-    if (!cur.items.length) return h + '<div class="empty">Список ещё собирается.<br>Появится с обновлением приложения.</div>';
-    h += '<p class="sub">' + (cur.source || 'Контакты из Google Maps') + ', ' + cur.checked + '. Цены и наличие уточняй.</p>' + (cur.id === 'paint' ? '<button class="btn" style="width:100%;margin-bottom:12px" data-act="goasks">Спросить цену у всех</button>' : '') + (cur.info ? '<div class="hint"><span>ℹ️</span><span>' + esc(cur.info) + '</span></div>' : '') + (cur.search ? '<a class="btn" style="display:block;margin-bottom:12px"' + ext + ' href="' + esc(cur.search) + '">Искать свежие</a>' : '');
-    return h + cur.items.map((x) => {
-      const map = x.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.name + ', ' + x.addr); const wa = waDigits(x.tel);
-      return '<div class="card"><b>' + esc(x.name) + '</b>' + (x.rate ? ' <span class="muted">⭐ ' + esc(x.rate) + '</span>' : '') + '<div class="muted" style="margin-top:4px">' + esc(x.addr) + '</div>' + (x.kind || x.note ? '<div class="muted">' + esc([x.kind, x.note].filter(Boolean).join(' · ')) + '</div>' : '') +
-        '<div class="btns" style="margin-top:10px"><a class="btn ghost" style="padding:11px 8px"' + ext + ' href="' + esc(x.link || map) + '">' + (x.link ? 'Открыть объявление' : 'Карта') + '</a>' + (wa ? '<a class="btn" style="padding:11px 8px"' + ext + ' href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' + (x.tel ? '<div class="muted" style="margin-top:8px">Тел. ' + esc(x.tel) + '</div>' : '') + '</div>';
-    }).join('');
-  }
-
   /* ---------- заявка малярам ---------- */
   const MODELS = ['Aerox', 'Fazzio', 'Lexi', 'NMAX', 'XMAX', 'MT-15', 'MT-25', 'XSR', 'WR', 'PCX', 'ADV', 'Vario', 'Scoopy', 'Beat', 'KLX', 'Ninja 250', 'Ninja ZX'];
   // [на экране, в сообщении мастеру]
   const PARTS = [['Весь байк', 'full body'], ['Перед', 'bodi depan'], ['Бок левый', 'bodi samping kiri'], ['Бок правый', 'bodi samping kanan'], ['Хвост', 'bodi belakang'], ['Крыло переднее', 'spakbor depan'], ['Крыло заднее', 'spakbor belakang'], ['Накладка руля', 'cover setang'], ['Пол, центр', 'dek tengah'], ['Диски', 'velg']];
-  const painters = () => Seed.shops.find((g) => g.id === 'paint').items.filter((x) => waDigits(x.tel));
-  const asks = () => S.asks || (S.asks = []);
-  const askTitle = (a) => a.model + (a.year ? ' ' + a.year : '');
-  const askMsg = (a) => 'Selamat siang, Pak/Bu. Saya dari rental motor BigBee Bali. Kami mau cat ulang motor ' + askTitle(a) + ', bagian: ' + a.parts.map((i) => PARTS[i][1]).concat(a.extra || []).join(', ') + '. Foto kerusakan saya kirim di chat ini.\n1. Apakah bisa dikerjakan sekarang atau minggu ini?\n2. Berapa biayanya (total, rupiah)?\n3. Berapa hari pengerjaannya?\nKami punya beberapa motor, jadi harga murah dan hasil rapi sangat penting. Terima kasih.';
-  const busyTill = (tel) => { const d = asks().map((a) => (a.to[tel] || {}).busy || '').sort().pop() || ''; return d >= todayStr() ? d : ''; };
   const rupiah = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ') + ' IDR';
-  function viewAsks() {
-    return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Заявки малярам</h1><button class="btn" style="width:100%;margin:10px 0" data-act="newask">+ Новая заявка</button>' +
-      (asks().length ? asks().map((a) => { const v = Object.values(a.to); return '<div class="card" data-act="openask" data-id="' + a.id + '"><b>' + esc(askTitle(a)) + '</b><div class="muted">' + esc(a.parts.map((i) => PARTS[i][0]).concat(a.extra || []).join(', ')) + '</div><div class="muted">' + esc(dayLabel(ymd(new Date(a.created))) + ' · открыто чатов: ' + v.filter((x) => x.sent).length + ' · ответов: ' + v.filter((x) => x.price || x.busy || x.days).length) + '</div></div>'; }).join('') : '<div class="empty">Выбери байк и детали, а приложение составит сообщение на индонезийском.</div>');
-  }
-  function viewAsk() {
-    const a = asks().find((x) => x.id === UI.sub.id); if (!a) return '';
-    const best = Math.min(...Object.values(a.to).map((x) => +x.price || Infinity));
-    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>' + esc(askTitle(a)) + '</h1><div class="field" style="margin-top:10px"><label>Сообщение (можно изменить)</label><textarea id="ask-t" rows="9">' + esc(a.text) + '</textarea></div><button class="btn ghost" style="width:100%" data-act="copyask">Скопировать текст</button>';
-    h += '<div class="hint" style="margin-top:12px"><span>📷</span><span>1. Нажми WhatsApp у каждого мастера и отправь текст.<br>2. Одному мастеру отправь фото из галереи.<br>3. Удержи эти фото, нажми «Переслать» и выбери остальных.</span></div><h2>Мастера</h2>';
-    h += painters().map((x) => {
-      const t = a.to[x.tel] || {}; const busy = busyTill(x.tel);
-      const info = [t.price && rupiah(t.price), t.days && t.days + ' дн.', t.note].filter(Boolean).join(' · ');
-      return '<div class="card"><div class="row"><div class="grow"><b>' + esc(x.name) + '</b>' + (info ? '<div>' + esc(info) + '</div>' : '') + '</div>' + (busy ? '<span class="pill st-fix">занят до ' + esc(dayLabel(busy)) + '</span>' : t.price && +t.price === best ? '<span class="pill st-free">дешевле всех</span>' : t.sent ? '<span class="pill st-rent">чат открыт</span>' : '') + '</div><div class="btns" style="margin-top:10px"><button class="btn ghost" style="padding:11px 8px" data-act="askreply" data-tel="' + esc(x.tel) + '">Ответ</button><a class="btn' + (t.sent || busy ? ' ghost' : '') + '" style="padding:11px 8px" target="_blank" rel="noopener" data-act="asksend" data-tel="' + esc(x.tel) + '" href="https://wa.me/' + waDigits(x.tel) + '">WhatsApp</a></div></div>';
-    }).join('');
-    return h + '<button class="btn danger" style="width:100%;margin-top:6px" data-act="delask">Удалить заявку</button>';
-  }
-
   function viewNotes() {
     const arr = S.notes.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updated - a.updated);
     return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Заметки</h1><button class="btn" style="width:100%;margin:10px 0" data-act="newnote">+ Новая заметка</button>' +
@@ -439,50 +330,6 @@
       (a.length ? a.map(card).join('') : '<div class="empty">Список пуст. Добавь ботов вручную или через импорт (Резервная копия → Добавить из файла).</div>');
   }
 
-  const STAT = { 'Свободен': 'st-free', 'В аренде': 'st-rent', 'Бронь': 'st-book', 'Ремонт': 'st-fix', 'ТО': 'st-fix' };
-  function viewBikes() {
-    const b = S.bikes; const c = (s) => b.filter((x) => x.status === s).length;
-    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Парк байков</h1>';
-    h += '<div class="card row" style="justify-content:space-around;text-align:center"><div><b style="font-size:22px">' + b.length + '</b><div class="muted">всего</div></div><div><b style="font-size:22px;color:var(--ok)">' + c('Свободен') + '</b><div class="muted">свободно</div></div><div><b style="font-size:22px;color:var(--blue)">' + c('В аренде') + '</b><div class="muted">в аренде</div></div><div><b style="font-size:22px;color:var(--bad)">' + (c('Ремонт') + c('ТО')) + '</b><div class="muted">ремонт</div></div></div>';
-    if (b.length) h += '<p class="sub">Загрузка сейчас: ' + Math.round((c('В аренде') / b.length) * 100) + '%</p>';
-    h += '<div class="btns"><button class="btn" data-act="newbike">+ Байк</button><button class="btn ghost" data-act="bulkbike">Добавить списком</button></div>';
-    h += '<div style="margin-top:10px">' + b.map((x) => '<div class="card" data-act="editbike" data-id="' + x.id + '"><div class="row"><div class="grow"><b>' + esc(x.model || 'Без модели') + '</b> <span class="muted">' + esc(x.plate || '') + '</span><div class="muted">' + esc([x.code, x.client && 'клиент: ' + x.client, x.until && 'до ' + dayLabel(x.until), x.km && x.km + ' км'].filter(Boolean).join(' · ')) + '</div></div><span class="pill ' + (STAT[x.status] || 'st-free') + '">' + esc(x.status) + '</span></div></div>').join('') + '</div>';
-    if (b.length) h += '<button class="btn ghost" style="width:100%" data-act="csvbike">Скопировать таблицу (CSV для Sheets)</button>';
-    return h;
-  }
-
-  function weekRange() { const n = new Date(); const s = addDays(n, -((n.getDay() + 6) % 7)); const e = addDays(s, 6); const f = (d) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); return f(s) + ' – ' + f(e); }
-  function viewReport() {
-    const r = S.reportDraft || {};
-    const f = (k, l, ph, type) => '<div class="field"><label>' + l + '</label><input id="r-' + k + '" type="' + (type || 'text') + '" inputmode="' + (type === 'number' ? 'numeric' : 'text') + '" placeholder="' + (ph || '') + '" value="' + esc(r[k] || '') + '"></div>';
-    const ta = (k, l) => '<div class="field"><label>' + l + '</label><textarea id="r-' + k + '" rows="3">' + esc(r[k] || '') + '</textarea></div>';
-    let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Недельный отчёт</h1><p class="sub">Неделя ' + weekRange() + '. Оставь пустым то, чего не знаешь: в отчёте будет «нет данных».</p>';
-    h += '<div class="grid2">' + f('rev', 'Выручка, IDR', '', 'number') + f('revp', 'Прошлая неделя', '', 'number') + f('occ', 'Загрузка, %', '', 'number') + f('occp', 'Прошлая неделя, %', '', 'number') + f('down', 'Простой: байков / дней', 'напр. 3 / 9') + f('rep', 'Ремонт, IDR', '', 'number') + f('chk', 'Средний чек, IDR', '', 'number') + f('src', 'Источник цифр', 'таблица, WhatsApp...') + '</div>';
-    h += ta('good', 'Что хорошо (с фактом)') + ta('bad', 'Проблемы и потери (факт, влияние, причина)') + ta('plan', 'План на следующую неделю') + ta('ask', 'Что нужно от владельца');
-    h += '<div class="btns"><button class="btn" data-act="mkreport">Собрать текст</button></div>';
-    if (S.reports[0]) h += '<h2>Последний отчёт</h2><pre class="out" id="repout">' + esc(S.reports[0].text) + '</pre><div class="btns"><button class="btn ghost" data-act="copyrep">Копировать</button><button class="btn ghost" data-act="sharerep">Поделиться</button></div>';
-    return h;
-  }
-  function buildReport() {
-    const g = (k) => ((document.getElementById('r-' + k) || {}).value || '').trim(); const D = (k) => g(k) || 'нет данных';
-    S.reportDraft = {}; ['rev', 'revp', 'occ', 'occp', 'down', 'rep', 'chk', 'src', 'good', 'bad', 'plan', 'ask'].forEach((k) => (S.reportDraft[k] = g(k)));
-    const fm = (v) => (v && !isNaN(v) ? Number(v).toLocaleString('ru-RU') : v || 'нет данных');
-    const diff = (a, b) => (a && b && !isNaN(a) && !isNaN(b) ? (a - b >= 0 ? '+' : '') + (a - b).toLocaleString('ru-RU') : '');
-    const t = ['Недельный отчёт BigBee Bali', 'Период: ' + weekRange() + ' (Asia/Makassar). Валюта: IDR.', '',
-      '5 ключевых цифр:', '1. Выручка за неделю: ' + fm(g('rev')) + ' (прошлая: ' + fm(g('revp')) + ' ' + diff(g('rev'), g('revp')) + ')',
-      '2. Загрузка парка: ' + (g('occ') ? g('occ') + '%' : 'нет данных') + ' (прошлая: ' + (g('occp') ? g('occp') + '%' : 'нет данных') + ')', '3. Простой (байков / дней): ' + D('down'), '4. Расходы на ремонт: ' + fm(g('rep')), '5. Средний чек: ' + fm(g('chk')),
-      'Источник цифр: ' + D('src'), '', 'Что хорошо:', D('good'), '', 'Проблемы и потери:', D('bad'), '', 'План на следующую неделю:', D('plan'), '', 'Что нужно от владельца:', D('ask')].join('\n');
-    S.reports.unshift({ id: uid('r'), ts: Date.now(), text: t }); save();
-  }
-
-  function viewHints() {
-    const H = hints();
-    return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Подсказки</h1><p class="sub">Считаются из твоих задач, плана и парка прямо на телефоне.</p>' +
-      H.map((x) => '<div class="hint"><span>' + x.i + '</span><span>' + esc(x.t) + '</span></div>').join('') +
-      '<h2>Показать Claude</h2><p class="muted">Приложение работает без интернета. Чтобы Claude разобрал твои данные и дал совет, нажми кнопку и вставь сводку в чат проекта.</p><button class="btn" style="width:100%" data-act="copysum">Скопировать сводку для Claude</button>';
-  }
-
-
   /* ---------- ИИ: любой OpenAI-совместимый сервис, ключ только на телефоне ---------- */
   const PRESETS = {
     nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
@@ -521,10 +368,10 @@
       const j2 = jj; const t = j2 && j2.choices && j2.choices[0] && j2.choices[0].message && j2.choices[0].message.content; if (!t) throw new Error('Пустой ответ от сервиса'); return String(t).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     },
   };
-  const AI_SYS = 'Ты личный помощник и коуч операционного директора рентала мотобайков BigBee Bali (Бали, часовой пояс Asia/Makassar). Пользователь только начал управлять этим бизнесом, помогай ему структурно. Отвечай по-русски, коротко и конкретно: шаги, сроки, приоритеты (1, 2, 3), без воды. Не выдумывай цифры и факты: если данных нет, так и скажи и спроси. Деньги в IDR.\n\nЕсли пользователь просит запланировать, добавить задачу, напомнить, разбить дело на шаги или составить план, в конце ответа добавь блок с задачами строго в таком виде (после обычного текста):\n```tasks\n[{"title":"что сделать","date":"YYYY-MM-DD","time":"HH:MM","repeat":null,"priority":0,"lead":0,"notes":"зачем и как"}]\n```\nПравила блока: date только абсолютная дата YYYY-MM-DD, посчитанная от текущей даты из данных пользователя; time только если известно время, иначе null; repeat либо null, либо {"unit":"day|week|month|hour","every":1,"days":[1,3,5]} (days: 0 воскресенье … 6 суббота, только для week); priority 0 обычная, 1 важно, 2 срочно; lead это за сколько минут напомнить заранее; не больше 10 задач; не добавляй блок, если пользователь ничего не просил планировать. Не дублируй задачи, которые уже есть в списке.';
+  const AI_SYS = 'Ты личный помощник Евгения: задачи, проекты, планирование, жизнь. Часовой пояс Asia/Makassar. Отвечай по-русски, коротко и конкретно: шаги, сроки, приоритеты (1, 2, 3), без воды. Не выдумывай цифры и факты: если данных нет, так и скажи и спроси. Деньги в IDR.\n\nЕсли пользователь просит запланировать, добавить задачу, напомнить, разбить дело на шаги или составить план, в конце ответа добавь блок с задачами строго в таком виде (после обычного текста):\n```tasks\n[{"title":"что сделать","date":"YYYY-MM-DD","time":"HH:MM","repeat":null,"priority":0,"lead":0,"notes":"зачем и как"}]\n```\nПравила блока: date только абсолютная дата YYYY-MM-DD, посчитанная от текущей даты из данных пользователя; time только если известно время, иначе null; repeat либо null, либо {"unit":"day|week|month|hour","every":1,"days":[1,3,5]} (days: 0 воскресенье … 6 суббота, только для week); priority 0 обычная, 1 важно, 2 срочно; lead это за сколько минут напомнить заранее; не больше 10 задач; не добавляй блок, если пользователь ничего не просил планировать. Не дублируй задачи, которые уже есть в списке.';
   const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#+\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*]\s+/gm, '• ');
   function aiContext() {
-    const now = new Date(); const open = S.tasks.filter((t) => !t.done).sort(byDue).slice(0, 40);
+    const now = new Date(); const open = S.tasks.filter((t) => !t.done && !isSep(t)).sort(byDue).slice(0, 40);
     const L = ['Сейчас: ' + now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. Сегодня ' + todayStr() + '.', 'Открытые задачи:'];
     open.forEach((t) => L.push('- ' + t.title + (t.date ? ' [' + t.date + (t.time ? ' ' + t.time : '') + ']' : ' [без срока]') + (t.repeat ? ' повтор: ' + repLabel(t.repeat) : '') + (t.priority ? ' (важно)' : '')));
     if (!open.length) L.push('- нет');
@@ -572,8 +419,6 @@
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
-      '<div class="field"><label>Старт плана недели (для подсказок)</label><input type="date" id="s-plan" value="' + esc(s.planStart || '') + '"></div>' +
-      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="shiftplan">Сдвинуть даты плана на эту дату</button>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
       viewAISettings() + '<button class="btn danger" style="width:100%;margin-top:18px" data-act="resetall">Стереть все данные и начать заново</button>';
@@ -589,10 +434,10 @@
     let h = '';
     if (UI.sub) {
       const k = UI.sub.t;
-      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'project' ? viewProject() : k === 'timers' ? viewTimers() : k === 'books' ? viewBooks() : k === 'plan' ? viewPlan() : k === 'help' ? viewHelp() : k === 'bots' ? viewBots() : k === 'lists2' ? viewLists2() : k === 'psy' ? viewPsy() : k.indexOf('psy-') === 0 ? viewPsySub(k) : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
+      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'project' ? viewProject() : k === 'timers' ? viewTimers() : k === 'books' ? viewBooks() : k === 'plan' ? viewPlan() : k === 'help' ? viewHelp() : k === 'bots' ? viewBots() : k === 'lists2' ? viewLists2() : k === 'psy' ? viewPsy() : k.indexOf('psy-') === 0 ? viewPsySub(k) : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
     } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'proj' ? viewProjects() : viewMore();
     const v = $('#view'); const st = v.scrollTop; v.innerHTML = h; v.scrollTop = st;
-    $('#fabs').style.display = UI.sub && (['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask', 'timers', 'psy', 'help', 'books', 'bots'].includes(UI.sub.t) || UI.sub.t.indexOf('psy-') === 0) ? 'none' : 'flex';
+    $('#fabs').style.display = UI.sub && (['settings', 'backup', 'ai', 'timers', 'psy', 'help', 'books', 'bots'].includes(UI.sub.t) || UI.sub.t.indexOf('psy-') === 0) ? 'none' : 'flex';
   }
 
   /* ---------- листы ---------- */
@@ -790,41 +635,6 @@
     edit(d) { editTask(d.id); },
     sub(d) { if (d.sub === 'psy' && psy().pin && !psyOk) { const v = prompt('ПИН-код раздела'); if (v !== psy().pin) { toast('Неверный ПИН'); return; } psyOk = true; }
       UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
-    goasks() { UI.sub = { t: 'asks' }; render(); $('#view').scrollTop = 0; },
-    newask() {
-      const yr = new Date().getFullYear(); const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
-      const own = S.bikes.map((b) => opt('b:' + b.id, [b.model || 'Без модели', b.plate].filter(Boolean).join(' · '))).join('');
-      sheet('<h3>Новая заявка</h3><div class="grid2"><div class="field"><label>Байк</label><select id="k-m">' + (own ? '<optgroup label="Мой парк">' + own + '</optgroup>' : '') + '<optgroup label="Модели">' + MODELS.map((m) => opt('m:' + m, m)).join('') + '</optgroup>' + opt('other', 'Другая модель') + '</select></div><div class="field"><label>Год</label><select id="k-y">' + opt('', 'не знаю') + Array.from({ length: 15 }, (_, i) => opt(yr - i, yr - i)).join('') + '</select></div></div><div class="field" id="k-ow" style="display:none"><label>Модель</label><input id="k-o"></div><div class="field"><label>Что красить</label><div id="k-p" style="display:flex;flex-wrap:wrap;gap:8px">' + PARTS.map((x, i) => '<button class="btn ghost" style="padding:9px 12px;font-weight:600" data-i="' + i + '">' + x[0] + '</button>').join('') + '</div></div><div class="field"><label>Дополнительно (уйдёт мастеру как есть, лучше на индонезийском)</label><input id="k-e" placeholder="warna hitam doff"></div><button class="btn" style="width:100%" id="k-ok">Составить сообщение</button>', (el) => {
-        const on = new Set(); const m = $('#k-m', el);
-        const sync = () => { $('#k-ow', el).style.display = m.value === 'other' ? '' : 'none'; }; m.onchange = sync; sync();
-        el.querySelectorAll('#k-p button').forEach((b) => { b.onclick = () => { const i = +b.dataset.i; if (on.has(i)) on.delete(i); else on.add(i); b.classList.toggle('ghost', !on.has(i)); }; });
-        $('#k-ok', el).onclick = () => {
-          const bike = m.value.startsWith('b:') && S.bikes.find((b) => b.id === m.value.slice(2));
-          const model = bike ? bike.model : m.value === 'other' ? $('#k-o', el).value.trim() : m.value.slice(2); const extra = $('#k-e', el).value.trim();
-          if (!model) return toast('Укажи модель байка'); if (!on.size && !extra) return toast('Выбери, что красить');
-          const a = { id: uid('k'), model, year: $('#k-y', el).value, parts: [...on].sort((x, y) => x - y), extra, to: {}, created: Date.now() }; a.text = askMsg(a);
-          asks().unshift(a); save();
-          // открыть заявку только после отката истории, иначе кнопка «назад» собьётся
-          window.addEventListener('popstate', () => A.openask({ id: a.id }), { once: true }); closeTop();
-        };
-      });
-    },
-    openask(d) { UI.sub = { t: 'ask', id: d.id }; pushLayer(() => { UI.sub = { t: 'asks' }; render(); }); render(); $('#view').scrollTop = 0; },
-    copyask() { const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value; save(); copy(a.text); },
-    asksend(d, e) {
-      const el = e.target.closest('a');
-      const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value;
-      el.href = 'https://wa.me/' + waDigits(d.tel) + '?text=' + encodeURIComponent(a.text);
-      a.to[d.tel] = Object.assign({}, a.to[d.tel], { sent: Date.now() }); save(); setTimeout(render, 400);
-    },
-    askreply(d) {
-      const a = asks().find((x) => x.id === UI.sub.id); a.text = $('#ask-t').value; const t = a.to[d.tel] || {};
-      sheet('<h3>Ответ мастера</h3><div class="grid2"><div class="field"><label>Цена, IDR</label><input id="r-p" inputmode="numeric" value="' + esc(t.price) + '"></div><div class="field"><label>Срок, дней</label><input id="r-d" inputmode="numeric" value="' + esc(t.days) + '"></div></div><div class="field"><label>Занят до</label><input type="date" id="r-b" value="' + esc(t.busy) + '"></div><div class="field"><label>Заметка</label><input id="r-n" value="' + esc(t.note) + '"></div><button class="btn" style="width:100%" id="r-ok">Сохранить</button>', (el) => {
-        $('#r-ok', el).onclick = () => { a.to[d.tel] = Object.assign({}, a.to[d.tel], { price: $('#r-p', el).value.replace(/\D/g, ''), days: $('#r-d', el).value.replace(/\D/g, ''), busy: $('#r-b', el).value, note: $('#r-n', el).value.trim() }); save(); closeTop(); render(); };
-      });
-    },
-    delask() { if (!confirm('Удалить заявку?')) return; S.asks = asks().filter((x) => x.id !== UI.sub.id); save(); closeTop(); },
-    shoptab(d) { UI.shop = d.g; render(); },
     back() { closeTop(); },
     calprev() { UI.calMonth = new Date(UI.calMonth.getFullYear(), UI.calMonth.getMonth() - 1, 1); render(); },
     calnext() { UI.calMonth = new Date(UI.calMonth.getFullYear(), UI.calMonth.getMonth() + 1, 1); render(); },
@@ -865,45 +675,9 @@
         if (d.id) $('#nd', el).onclick = () => { S.notes = S.notes.filter((x) => x.id !== n.id); save(); closeTop(); render(); };
       });
     },
-    newbike() { A.editbike({ id: null }); },
-    editbike(d) {
-      const b = d.id ? S.bikes.find((x) => x.id === d.id) : { id: uid('b'), code: '', model: '', plate: '', status: 'Свободен', client: '', wa: '', tg: '', lang: 'en', until: '', km: '', note: '' };
-      const sel = ['Свободен', 'В аренде', 'Бронь', 'Ремонт', 'ТО'];
-      sheet('<h3>Байк</h3><div class="grid2"><div class="field"><label>Модель</label><input id="b-m" value="' + esc(b.model) + '"></div><div class="field"><label>Номер (plat)</label><input id="b-p" value="' + esc(b.plate) + '"></div></div><div class="grid2"><div class="field"><label>Код / ID</label><input id="b-c" value="' + esc(b.code) + '"></div><div class="field"><label>Пробег, км</label><input id="b-k" inputmode="numeric" value="' + esc(b.km) + '"></div></div><div class="field"><label>Статус</label><select id="b-s">' + sel.map((s) => '<option' + (s === b.status ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></div><div class="grid2"><div class="field"><label>Имя клиента</label><input id="b-cl" value="' + esc(b.client) + '"></div><div class="field"><label>Вернёт до</label><input type="date" id="b-u" value="' + esc(b.until) + '"></div></div><div class="grid2"><div class="field"><label>WhatsApp / телефон</label><input id="b-wa" type="tel" placeholder="+62 812…" value="' + esc(b.wa) + '"></div><div class="field"><label>Telegram</label><input id="b-tg" placeholder="@username" autocapitalize="off" value="' + esc(b.tg) + '"></div></div><div class="field"><label>Язык сообщения</label><select id="b-l"><option value="en">English</option><option value="ru"' + (b.lang === 'ru' ? ' selected' : '') + '>Русский</option></select></div>' + (d.id && b.until && (b.wa || b.tg) ? '<button class="btn ghost" style="width:100%;margin-bottom:12px" id="b-msg">Написать клиенту</button>' : '') + '<div class="field"><label>Примечание</label><textarea id="b-n" rows="2">' + esc(b.note) + '</textarea></div><div class="btns">' + (d.id ? '<button class="btn danger" id="b-d">Удалить</button>' : '') + '<button class="btn" id="b-ok">Сохранить</button></div>', (el) => {
-        $('#b-ok', el).onclick = () => { Object.assign(b, { model: $('#b-m', el).value.trim(), plate: $('#b-p', el).value.trim(), code: $('#b-c', el).value.trim(), km: $('#b-k', el).value.trim(), status: $('#b-s', el).value, client: $('#b-cl', el).value.trim(), wa: $('#b-wa', el).value.trim(), tg: $('#b-tg', el).value.trim(), lang: $('#b-l', el).value, until: $('#b-u', el).value, note: $('#b-n', el).value.trim() }); if (!d.id) S.bikes.push(b); syncRemind(b); save(); closeTop(); render(); };
-        if (d.id) $('#b-d', el).onclick = () => { dropRemind(b); S.bikes = S.bikes.filter((x) => x.id !== b.id); save(); closeTop(); render(); };
-        if ($('#b-msg', el)) $('#b-msg', el).onclick = () => A.msgclient({ id: b.id });
-      });
-    },
-    msgclient(d) {
-      const b = S.bikes.find((x) => x.id === d.id); if (!b) return;
-      const wa = waDigits(b.wa); const tg = tgName(b.tg);
-      const warn = !b.wa && !b.tg ? 'Контакта нет. Добавь WhatsApp или Telegram в карточке байка.' : [b.wa && !wa && 'Номер не распознан: запиши его с кодом страны, например +62…', b.tg && !tg && 'Telegram не распознан: нужен @username.'].filter(Boolean).join(' ');
-      sheet('<h3>' + esc(b.client || 'Клиент') + '</h3><p class="muted">' + esc([b.model, b.plate].filter(Boolean).join(' ') + ' · до ' + dayLabel(b.until)) + '</p>' + (warn ? '<div class="hint"><span>⚠️</span><span>' + esc(warn) + '</span></div>' : '') + '<div class="field"><label>Сообщение (можно изменить)</label><textarea id="mc-t" rows="7">' + esc(clientMsg(b)) + '</textarea></div><div class="btns">' + (wa ? '<a class="btn" id="mc-wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + (tg ? '<a class="btn" id="mc-tg" target="_blank" rel="noopener" href="https://t.me/' + tg + '">Telegram</a>' : '') + '</div><div class="btns"><button class="btn ghost" id="mc-c">Скопировать</button><button class="btn ghost" id="mc-e">Карточка байка</button></div><div class="btns"><button class="btn ghost" id="mc-ok">Готово, написал</button></div>', (el) => {
-        const link = (sel, base) => { const a = $(sel, el); if (a) a.onclick = () => { a.href = base + '?text=' + encodeURIComponent($('#mc-t', el).value); }; };
-        link('#mc-wa', 'https://wa.me/' + wa); link('#mc-tg', 'https://t.me/' + tg);
-        $('#mc-c', el).onclick = () => copy($('#mc-t', el).value);
-        $('#mc-e', el).onclick = () => A.editbike({ id: b.id });
-        $('#mc-ok', el).onclick = () => { b.asked = b.until; const t = remTask(b); if (t) { t.done = true; t.doneAt = Date.now(); S.log.push({ id: t.id, title: t.title, ts: Date.now() }); } save(); closeTop(); render(); };
-      });
-    },
-    bulkbike() {
-      sheet('<h3>Добавить байки списком</h3><p class="muted">Каждый байк с новой строки: модель; номер; код. Например:<br>Fazzio; DK 1234 AB; F01</p><div class="field"><textarea id="bb" rows="9"></textarea></div><button class="btn" style="width:100%" id="bbok">Добавить</button>', (el) => {
-        $('#bbok', el).onclick = () => { $('#bb', el).value.split('\n').map((s) => s.trim()).filter(Boolean).forEach((line) => { const p = line.split(/[;,\t]/).map((x) => x.trim()); S.bikes.push({ id: uid('b'), model: p[0] || '', plate: p[1] || '', code: p[2] || '', status: 'Свободен', client: '', until: '', km: '', note: '' }); }); save(); closeTop(); render(); };
-      });
-    },
-    csvbike() { const rows = [['Код', 'Модель', 'Номер', 'Статус', 'Клиент', 'WhatsApp', 'Telegram', 'До', 'Пробег', 'Примечание']].concat(S.bikes.map((b) => [b.code, b.model, b.plate, b.status, b.client, b.wa, b.tg, b.until, b.km, b.note])); copy(rows.map((r) => r.map((c) => '"' + String(c || '').replace(/"/g, '""') + '"').join(',')).join('\n')); },
-    mkreport() { buildReport(); render(); $('#view').scrollTo({ top: $('#repout') ? $('#repout').offsetTop - 80 : 0, behavior: 'smooth' }); },
-    copyrep() { copy(S.reports[0].text); },
-    sharerep() { if (navigator.share) navigator.share({ text: S.reports[0].text }).catch(() => {}); else copy(S.reports[0].text); },
     copysum() { copy(summaryText()); },
     expdata() { copy(JSON.stringify(S)); },
     impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; save(); toast('Данные восстановлены'); render(); } catch (e) { toast('Не получилось прочитать данные'); } },
-    shiftplan() {
-      const v = $('#s-plan').value; if (!v) return; S.settings.planStart = v;
-      const days = S.tasks.filter((t) => t.tag === 'План недели' && /^День \d/.test(t.title)); days.forEach((t) => { const n = +t.title.match(/^День (\d)/)[1]; t.date = ymd(addDays(new Date(v + 'T00:00:00'), n - 1)); });
-      const ev = S.tasks.find((t) => t.tag === 'План недели' && t.repeat); if (ev) ev.date = v; save(); toast('Даты плана сдвинуты'); render();
-    },
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
