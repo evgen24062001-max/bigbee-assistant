@@ -26,6 +26,10 @@
       delete S.bikes; delete S.asks; delete S.reports;
       S.migrations.life2 = true;
     }
+    if (!S.migrations.white1) { // v23: белый фон по умолчанию, тёмную тему можно вернуть в настройках
+      if (S.settings && S.settings.theme === 'auto') S.settings.theme = 'light';
+      S.migrations.white1 = true;
+    }
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
   let saveT = null;
@@ -419,7 +423,7 @@
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
-      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { if (window.__bbV) return 'v' + window.__bbV; try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
       viewAISettings() + '<button class="btn danger" style="width:100%;margin-top:18px" data-act="resetall">Стереть все данные и начать заново</button>';
   }
@@ -677,7 +681,7 @@
     },
     copysum() { copy(summaryText()); },
     expdata() { copy(JSON.stringify(S)); },
-    impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; save(); toast('Данные восстановлены'); render(); } catch (e) { toast('Не получилось прочитать данные'); } },
+    impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; localStorage.setItem('bb_state', JSON.stringify(S)); toast('Данные восстановлены'); setTimeout(() => location.reload(), 900); } catch (e) { toast('Не получилось прочитать данные'); } },
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
@@ -693,7 +697,7 @@
       const b = e.target; const old = b.textContent; b.textContent = 'Проверяю…';
       try {
         const r = await fetch('https://evgen24062001-max.github.io/bigbee-assistant/bundle.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
-        let cur = 0; try { cur = JSON.parse(localStorage.getItem('bb_ota')).v; } catch (x) {}
+        let cur = window.__bbV || 0; try { cur = Math.max(cur, JSON.parse(localStorage.getItem('bb_ota')).v || 0); } catch (x) {}
         if (j && j.v > cur) { localStorage.setItem('bb_ota', JSON.stringify(j)); toast('Обновлено до v' + j.v + '. Перезапускаю…', '', 2000); setTimeout(() => location.reload(), 900); }
         else toast('Установлена последняя версия (v' + cur + ')', '', 4000);
       } catch (er) { toast('Нет связи с сервером обновлений: ' + esc(er.message || er), '', 6000); }

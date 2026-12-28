@@ -1,5 +1,5 @@
 :root{
-  --bg:#F3F8F6;--card:#FFFFFF;--ink:#14201C;--ink2:#5C6F69;--line:#DCE9E4;
+  --bg:#FFFFFF;--card:#FFFFFF;--ink:#14201C;--ink2:#5C6F69;--line:#DCE9E4;
   --accent:#0FA37F;--accent-ink:#FFFFFF;--accent-soft:#D9F2EA;--violet:#7B5CE0;
   --grad:linear-gradient(135deg,#0FA37F 0%,#2FB7C9 45%,#7B5CE0 100%);
   --ok:#2E9E6B;--warn:#E0782B;--bad:#D6453D;--blue:#3B6FD8;
@@ -120,7 +120,6 @@ a.btn{text-decoration:none}
 pre.out{white-space:pre-wrap;background:var(--card);border-radius:14px;padding:12px;font-size:13px;line-height:1.4;border:1px solid var(--line);max-height:50vh;overflow:auto}
 
 /* v20: перламутровый стиль */
-html,body{background:var(--bg) linear-gradient(160deg,rgba(15,163,127,.08),rgba(123,92,224,.07) 55%,rgba(47,183,201,.08)) fixed}
 .hero,.btn,.fab{background:var(--grad)!important;color:#fff!important}
 .fab.big{box-shadow:0 8px 24px rgba(123,92,224,.4)}
 .btn.ghost{background:var(--card)!important;color:var(--ink)!important}
@@ -130,3 +129,15 @@ html,body{background:var(--bg) linear-gradient(160deg,rgba(15,163,127,.08),rgba(
 h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .stg{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--accent-soft);color:var(--ink)}
 .stg.s-work{background:rgba(46,158,107,.18)}.stg.s-test{background:rgba(224,120,43,.18)}.stg.s-idea{background:rgba(123,92,224,.18)}.stg.s-pause{background:var(--line)}
+
+/* v23: живой перелив на белом фоне (двигается только transform, чтобы не грузить телефон) */
+html{background:var(--bg)}
+body{background:transparent;--g1:rgba(15,163,127,.28);--g2:rgba(74,205,128,.24);--g3:rgba(123,92,224,.25)}
+body::before,body::after{content:"";position:fixed;inset:-45%;z-index:-1;pointer-events:none;will-change:transform}
+body::before{background:radial-gradient(closest-side at 32% 34%,var(--g1),transparent),radial-gradient(closest-side at 66% 70%,var(--g3),transparent);animation:flowA 16s ease-in-out infinite alternate}
+body::after{background:radial-gradient(closest-side at 68% 32%,var(--g3),transparent),radial-gradient(closest-side at 34% 68%,var(--g2),transparent);animation:flowB 21s ease-in-out infinite alternate}
+@keyframes flowA{from{transform:translate3d(-9%,-7%,0) rotate(0) scale(1)}to{transform:translate3d(10%,9%,0) rotate(70deg) scale(1.2)}}
+@keyframes flowB{from{transform:translate3d(9%,8%,0) rotate(0) scale(1.15)}to{transform:translate3d(-10%,-8%,0) rotate(-80deg) scale(1)}}
+@media (prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
+:root[data-theme=dark] body{--g1:rgba(15,163,127,.24);--g2:rgba(74,205,128,.14);--g3:rgba(123,92,224,.26)}
+@media (prefers-color-scheme:dark){:root[data-theme=auto] body{--g1:rgba(15,163,127,.24);--g2:rgba(74,205,128,.14);--g3:rgba(123,92,224,.26)}}

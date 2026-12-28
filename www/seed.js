@@ -18,7 +18,7 @@
   function seed(startYmd) {
     return { v: 1, tasks: [], lists: [], notes: [], bikes: [], reports: [], asks: [], migrations: { life1: true },
       projects: projects(), timers: [], books: books(), bots: [], plan: { goals: '' }, psy: { mood: [], thoughts: [], journal: [], pin: '' },
-      settings: { theme: 'auto', digest: true, digestTime: '08:30', autosaveVoice: true, planStart: startYmd }, log: [] };
+      settings: { theme: 'light', digest: true, digestTime: '08:30', autosaveVoice: true, planStart: startYmd }, log: [] };
   }
   root.Seed = { seed, id, projects, books };
 })(window);

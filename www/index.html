@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#F3F8F6">
+<meta name="theme-color" content="#FFFFFF">
 <title>Помощник</title>
 </head>
 <body>
@@ -20,7 +20,7 @@
 /* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
 (function () {
   var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
-  var BUNDLED_V = 1;
+  var BUNDLED_V = 23;
   var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
   var ls = window.localStorage;
   function inject(files) {
@@ -34,8 +34,9 @@
   if (ls.getItem('bb_ota_try') === '1') { ls.removeItem('bb_ota'); ls.removeItem('bb_ota_try'); ota = null; }
   window.__bbReady = function () { ls.removeItem('bb_ota_try'); };
   var cur = BUNDLED_V;
-  var start = ota && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
+  var start = ota && ota.v > BUNDLED_V && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
     ? (ls.setItem('bb_ota_try', '1'), cur = ota.v, Promise.resolve(ota.files)) : getLocal();
+  window.__bbV = cur;
   start.then(inject).then(function () {
     var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 8000);
     fetch(BASE + 'bundle.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.json(); }).then(function (b) {
