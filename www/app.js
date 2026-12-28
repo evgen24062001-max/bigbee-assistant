@@ -40,6 +40,14 @@
     S.tasks.push.apply(S.tasks, b.tasks); S.lists.push(b.list); S.migrations.siteBot1 = true;
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
+  (function life1() { // v20: проекты, таймеры, книги; старые данные не трогаем
+    S.migrations = S.migrations || {}; if (S.migrations.life1) return;
+    const tags = []; S.tasks.forEach((t) => { if (t.tag && !tags.includes(t.tag)) tags.push(t.tag); });
+    S.projects = S.projects || Seed.projects();
+    if (tags.length || S.bikes.length) S.projects.push({ id: Seed.id('p'), name: 'BigBee (архив)', emoji: '🗄️', sep: true, tags });
+    S.timers = S.timers || []; S.books = S.books || Seed.books(); S.bots = S.bots || []; S.psy = S.psy || { mood: [], thoughts: [], journal: [], pin: '' }; S.plan = S.plan || { goals: '' };
+    S.migrations.life1 = true; localStorage.setItem('bb_state', JSON.stringify(S));
+  })();
   let saveT = null;
   function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
@@ -146,7 +154,7 @@
   /* ---------- подсказки ---------- */
   function listProgress(l) { let a = 0, b = 0; l.groups.forEach((g) => g.items.forEach((i) => { b++; if (i.done) a++; })); return { done: a, total: b, pct: b ? Math.round((a / b) * 100) : 0 }; }
   function hints() {
-    const H = []; const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done);
+    const H = []; const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done && !isSep(t));
     const over = open.filter(isOver).sort(byDue); const today = open.filter((t) => t.date === td);
     const undated = open.filter((t) => !t.date);
     if (over.length) H.push({ i: '⏰', t: 'Просрочено задач: ' + over.length + '. Начни с «' + over[0].title + '»: сделай, перенеси или удали, чтобы список не давил.' });
@@ -174,7 +182,7 @@
     return H;
   }
   function summaryText() {
-    const open = S.tasks.filter((t) => !t.done); const L = ['Сводка из приложения-помощника, ' + new Date().toLocaleString('ru-RU', { dateStyle: 'full', timeStyle: 'short' }), ''];
+    const open = S.tasks.filter((t) => !t.done && !isSep(t)); const L = ['Сводка из приложения-помощника, ' + new Date().toLocaleString('ru-RU', { dateStyle: 'full', timeStyle: 'short' }), ''];
     L.push('Просрочено: ' + open.filter(isOver).map((t) => t.title).join('; ') || '-');
     L.push('На сегодня: ' + (open.filter((t) => t.date === todayStr()).map((t) => t.title + (t.time ? ' (' + t.time + ')' : '')).join('; ') || 'нет'));
     L.push('Без срока: ' + (open.filter((t) => !t.date).map((t) => t.title).join('; ') || 'нет'));
@@ -193,18 +201,18 @@
   const closeTop = () => { const c = layers.pop(); if (!c) return; c(); ignorePop++; history.back(); };
 
   /* ---------- экраны ---------- */
-  const tabs = [['today', 'Сегодня', IC.sun], ['cal', 'Календарь', IC.cal], ['lists', 'Чек-листы', IC.list], ['more', 'Ещё', IC.more]];
+  const tabs = [['today', 'Сегодня', IC.sun], ['proj', 'Проекты', IC.list], ['cal', 'Календарь', IC.cal], ['more', 'Ещё', IC.more]];
   function renderNav() { $('#nav').innerHTML = tabs.map((t) => '<button data-act="tab" data-tab="' + t[0] + '" class="' + (UI.tab === t[0] && !UI.sub ? 'on' : '') + '"><span class="ic">' + t[2] + '</span>' + t[1] + '</button>').join(''); }
 
   function viewToday() {
     const now = new Date(); const td = todayStr(); const open = S.tasks.filter((t) => !t.done);
     const todayOpen = open.filter((t) => t.date === td).length; const dn = logToday(); const tot = todayOpen + dn + open.filter(isOver).length;
     const pct = tot ? dn / tot : 0; const C = 2 * Math.PI * 30;
-    const hs = hints().slice(0, 2);
+    const hs = [];
     let h = '<h1>' + esc(now.toLocaleDateString('ru-RU', { weekday: 'long' })) + '</h1><p class="sub">' + esc(now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })) + '</p>';
     h += '<div class="hero"><svg class="ring" viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" fill="none" stroke="rgba(0,0,0,.15)" stroke-width="8"/><circle cx="36" cy="36" r="30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (C * pct) + ' ' + C + '" transform="rotate(-90 36 36)"/></svg><div><div class="big">' + dn + ' из ' + tot + '</div><div>выполнено сегодня</div></div></div>';
-    h += hs.map((x) => '<div class="hint"><span>' + x.i + '</span><span>' + esc(x.t) + '</span></div>').join('') + '<button class="muted" data-act="sub" data-sub="hints" style="margin:0 4px 6px">Все подсказки →</button>';
-    const tc = toContact();
+    h += hs.map((x) => '<div class="hint"><span>' + x.i + '</span><span>' + esc(x.t) + '</span></div>').join('') + '';
+    const tc = [];
     if (tc.length) h += '<h2>Кому написать</h2>' + tc.map((b) => '<div class="card" data-act="msgclient" data-id="' + b.id + '"><div class="row"><div class="grow"><b>' + esc(b.client || 'Клиент без имени') + '</b><div class="muted">' + esc([b.model, b.plate].filter(Boolean).join(' ') + ' · ' + (b.until < td ? 'аренда закончилась ' : 'аренда до ') + dayLabel(b.until)) + '</div></div><span class="pill st-rent">Написать</span></div></div>').join('');
     h += '<div class="seg">' + [['today', 'Сегодня'], ['soon', 'Скоро'], ['all', 'Все'], ['done', 'Готово']].map((f) => '<button data-act="filter" data-f="' + f[0] + '" class="' + (UI.filter === f[0] ? 'on' : '') + '">' + f[1] + '</button>').join('') + '</div>';
     const sec = (title, arr) => (arr.length ? '<h2>' + title + '</h2>' + arr.map(taskHTML).join('') : '');
@@ -275,9 +283,11 @@
 
   function viewMore() {
     const item = (e, t, s, k) => '<div class="card" data-act="sub" data-sub="' + k + '"><span class="em">' + e + '</span><div class="grow"><div>' + t + '</div><div class="muted" style="font-weight:400">' + s + '</div></div></div>';
-    return '<h1>Ещё</h1><p class="sub">Заметки, парк, отчёт и настройки</p><div class="menu">' +
-      item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') + item('🏍️', 'Парк байков', S.bikes.length ? S.bikes.length + ' байков' : 'пока пусто', 'bikes') + item('🎨', 'Заявки малярам', asks().length ? asks().length + ' шт.' : 'спросить цену у всех', 'asks') + item('📍', 'Мастера и запчасти', 'малярки и разборки: карта, WhatsApp', 'shops') + item('📊', 'Недельный отчёт', S.reports.length ? 'готово отчётов: ' + S.reports.length : '5 ключевых цифр', 'report') +
-      item('💡', 'Подсказки', 'что сделать дальше', 'hints') + item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('🤖', 'ИИ-помощник', AI.cfg().key ? 'чат с ИИ: ' + esc(AI.cfg().model) : 'подключить бесплатный ИИ', 'ai') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
+    return '<h1>Ещё</h1><p class="sub">Всё для жизни и работы</p><div class="menu">' +
+      item('🗓️', 'Планирование', 'неделя вперёд и цели', 'plan') + item('⏱️', 'Таймеры', 'таймер и секундомер', 'timers') + item('📝', 'Заметки', S.notes.length + ' шт.', 'notes') +
+      item('✅', 'Чек-листы', 'свои списки и шаблоны', 'lists2') + item('🤖', 'Боты и серверы', bots().length + ' в списке', 'bots') + item('📚', 'Литература', (S.books || []).length + ' в списке', 'books') + item('🧠', 'Психология', 'личный раздел, отдельно от всего', 'psy') +
+      item('🤖', 'ИИ-помощник', AI.cfg().key ? 'чат с ИИ: ' + esc(AI.cfg().model) : 'подключить бесплатный ИИ', 'ai') + item('❓', 'Помощь', 'как пользоваться', 'help') +
+      item('💾', 'Резервная копия', 'сохранить и вернуть данные', 'backup') + item('⚙️', 'Настройки', 'тема, напоминания, голос, ИИ', 'settings') + '</div>';
   }
 
   function viewShops() {
@@ -323,6 +333,110 @@
     const arr = S.notes.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updated - a.updated);
     return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Заметки</h1><button class="btn" style="width:100%;margin:10px 0" data-act="newnote">+ Новая заметка</button>' +
       arr.map((n) => '<div class="card" data-act="editnote" data-id="' + n.id + '"><b>' + (n.pinned ? '📌 ' : '') + esc(n.title || 'Без названия') + '</b><div class="muted" style="margin-top:4px;white-space:pre-wrap">' + esc((n.body || '').slice(0, 140)) + '</div></div>').join('');
+  }
+
+  /* ---------- проекты, таймеры, книги, психология, план, помощь (v20) ---------- */
+  const projects = () => S.projects || (S.projects = []);
+  const projByName = (n) => projects().find((p) => p.name === n || (p.tags || []).includes(n));
+  const projTasks = (p) => S.tasks.filter((t) => t.tag === p.name || (p.tags || []).includes(t.tag));
+  const isSep = (t) => { const p = t.tag && projByName(t.tag); return !!(p && p.sep); };
+  const back = '<button class="back" data-act="back">' + IC.back + ' Назад</button>';
+
+  function viewProjects() {
+    const cards = projects().map((p) => { const ts = projTasks(p); const op = ts.filter((t) => !t.done).length;
+      return '<div class="card" data-act="openproj" data-id="' + p.id + '"><div class="row"><span style="font-size:26px">' + esc(p.emoji || '📁') + '</span><div class="grow"><b>' + esc(p.name) + '</b><div class="muted">' + op + ' открытых, ' + (ts.length - op) + ' готово' + (p.sep ? ' · отдельно, не в «Сегодня»' : '') + '</div></div></div></div>'; }).join('');
+    return '<h1>Проекты</h1><p class="sub">Задача относится к проекту через поле «Метка»</p>' + cards + '<button class="btn" style="width:100%;margin-top:6px" data-act="newproj">+ Новый проект</button>';
+  }
+  function viewProject() {
+    const p = projects().find((x) => x.id === UI.sub.id); if (!p) return back + '<p>Проект не найден</p>';
+    const ts = projTasks(p).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || byDue(a, b));
+    return back + '<h1>' + esc((p.emoji || '📁') + ' ' + p.name) + '</h1><button class="btn" style="width:100%;margin:8px 0" data-act="addtoproj" data-id="' + p.id + '">+ Задача в проект</button>' +
+      (ts.length ? ts.map(taskHTML).join('') : '<div class="empty">Задач пока нет</div>') +
+      '<div class="grid2" style="margin-top:14px"><button class="btn ghost" data-act="editproj" data-id="' + p.id + '">Изменить</button><button class="btn danger" data-act="delproj" data-id="' + p.id + '">Удалить проект</button></div><p class="muted">Удаление проекта не удаляет задачи.</p>';
+  }
+
+  /* таймеры */
+  const timers = () => S.timers || (S.timers = []);
+  const fmtT = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60); };
+  function viewTimers() {
+    const now = Date.now(); const act = timers();
+    const pre = [5, 10, 15, 25, 45, 60].map((m) => '<button class="btn ghost" data-act="starttimer" data-m="' + m + '" style="padding:10px 14px">' + m + ' мин</button>').join('');
+    return back + '<h1>Таймеры</h1><p class="sub">Напомнят уведомлением, даже если приложение закрыто</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">' + pre + '</div>' +
+      '<div class="grid2"><div class="field"><label>Своё время, минут</label><input id="tm-m" type="number" inputmode="numeric" min="1" placeholder="например 90"></div><div class="field"><label>Название</label><input id="tm-l" placeholder="что делаю"></div></div><button class="btn" style="width:100%;margin-bottom:12px" data-act="starttimer">Запустить</button>' +
+      '<h2>Идут сейчас</h2>' + (act.length ? act.map((t) => '<div class="card"><div class="row"><div class="grow"><b>' + esc(t.label || 'Таймер') + '</b><div class="muted">' + (t.endAt <= now ? 'время вышло' : 'осталось') + '</div></div><div style="font-size:26px;font-weight:800" data-tleft="' + t.endAt + '">' + fmtT(t.endAt - now) + '</div><button class="muted" data-act="deltimer" data-id="' + t.id + '">✕</button></div></div>').join('') : '<div class="muted" style="padding:0 6px">Нет запущенных</div>') +
+      '<h2>Секундомер</h2><div class="card"><div class="row"><div class="grow" style="font-size:30px;font-weight:800" id="sw-t">' + fmtT(swVal()) + '</div><button class="btn" data-act="swtoggle">' + (SW.at ? 'Стоп' : 'Старт') + '</button><button class="btn ghost" data-act="swreset">Сброс</button></div></div>';
+  }
+  const SW = { at: 0, acc: 0 };
+  const swVal = () => SW.acc + (SW.at ? Date.now() - SW.at : 0);
+  setInterval(() => {
+    if (!UI.sub || UI.sub.t !== 'timers') return;
+    const now = Date.now(); document.querySelectorAll('[data-tleft]').forEach((el) => { el.textContent = fmtT(+el.dataset.tleft - now); });
+    const sw = $('#sw-t'); if (sw) sw.textContent = fmtT(swVal());
+    if (timers().some((t) => t.endAt <= now && !t.fired)) { timers().forEach((t) => { if (t.endAt <= now && !t.fired) { t.fired = true; try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {} toast('⏰ ' + esc(t.label || 'Таймер') + ': время вышло'); } }); save(); render(); }
+  }, 1000);
+
+  /* книги */
+  const BOOKST = ['хочу', 'читаю', 'прочитано'];
+  function viewBooks() {
+    const by = (s) => (S.books || []).filter((b) => b.status === s);
+    return back + '<h1>Литература</h1><p class="sub">Книги, статьи, курсы: что читать и что уже прочитано</p><button class="btn" style="width:100%;margin:8px 0" data-act="editbook" data-id="">+ Добавить</button>' +
+      BOOKST.map((s) => { const a = by(s); return a.length ? '<h2>' + s[0].toUpperCase() + s.slice(1) + ' (' + a.length + ')</h2>' + a.map((b) => '<div class="card" data-act="editbook" data-id="' + b.id + '"><b>' + esc(b.title) + '</b><div class="muted">' + esc([b.author, b.topic].filter(Boolean).join(' · ')) + '</div>' + (b.note ? '<div class="muted" style="margin-top:4px">' + esc(b.note) + '</div>' : '') + '</div>').join('') : ''; }).join('');
+  }
+
+  /* психология: отдельный раздел, не попадает в сводку и в ИИ-чат */
+  const psy = () => S.psy || (S.psy = { mood: [], thoughts: [], journal: [], pin: '' });
+  let psyOk = false;
+  function viewPsy() {
+    const p = psy(); const last = p.mood.slice(-7);
+    const item = (e, t, s, k) => '<div class="card" data-act="sub" data-sub="' + k + '"><span class="em">' + e + '</span><div class="grow"><div>' + t + '</div><div class="muted" style="font-weight:400">' + s + '</div></div></div>';
+    return back + '<h1>🧠 Психология</h1><p class="sub">Личное. Не попадает в сводку и в ИИ-чат. Это дневник и упражнения самопомощи, не замена врачу или психологу.</p><div class="menu">' +
+      item('🙂', 'Настроение', last.length ? 'последние: ' + last.map((m) => m.score).join(' ') : 'отметить как ты сейчас', 'psy-mood') +
+      item('🧩', 'Разбор мысли', p.thoughts.length + ' записей (техника КПТ)', 'psy-thought') +
+      item('📓', 'Дневник', p.journal.length + ' записей', 'psy-journal') +
+      item('🌬️', 'Дыхание', 'успокоиться за 2 минуты', 'psy-breath') +
+      item('🔒', 'ПИН-код', p.pin ? 'включён, изменить' : 'закрыть раздел кодом', 'psy-pin') + '</div>' +
+      '<p class="muted" style="margin-top:14px">Если очень тяжело или есть мысли навредить себе, не оставайся один: позвони близкому или в местную службу экстренной помощи.</p>';
+  }
+  function viewPsySub(k) {
+    const p = psy();
+    if (k === 'psy-mood') return back + '<h1>Настроение</h1><div class="field"><label>Как ты сейчас, от 1 (плохо) до 10 (отлично)</label><input id="pm-s" type="number" min="1" max="10" inputmode="numeric"></div><div class="field"><label>Что повлияло (необязательно)</label><textarea id="pm-n" rows="3"></textarea></div><button class="btn" style="width:100%" data-act="savemood">Сохранить</button><h2>История</h2>' +
+      p.mood.slice().reverse().slice(0, 40).map((m) => '<div class="card"><b>' + m.score + '/10</b> <span class="muted">' + esc(new Date(m.ts).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })) + '</span>' + (m.note ? '<div class="muted">' + esc(m.note) + '</div>' : '') + '</div>').join('');
+    if (k === 'psy-thought') return back + '<h1>Разбор мысли</h1><div class="field"><label>Ситуация: что произошло</label><textarea id="pt-a" rows="2"></textarea></div><div class="field"><label>Автоматическая мысль</label><textarea id="pt-b" rows="2"></textarea></div><div class="field"><label>Эмоция и её сила 0-100</label><input id="pt-c"></div><div class="field"><label>Доводы за и против этой мысли</label><textarea id="pt-d" rows="3"></textarea></div><div class="field"><label>Более взвешенная мысль</label><textarea id="pt-e" rows="2"></textarea></div><button class="btn" style="width:100%" data-act="savethought">Сохранить</button><h2>Записи</h2>' +
+      p.thoughts.slice().reverse().slice(0, 30).map((m) => '<div class="card"><div class="muted">' + esc(new Date(m.ts).toLocaleDateString('ru-RU')) + '</div><b>' + esc(m.b) + '</b><div class="muted">→ ' + esc(m.e) + '</div></div>').join('');
+    if (k === 'psy-journal') return back + '<h1>Дневник</h1><div class="field"><textarea id="pj-t" rows="6" placeholder="Пиши как есть"></textarea></div><button class="btn" style="width:100%" data-act="savejournal">Сохранить запись</button><h2>Записи</h2>' +
+      p.journal.slice().reverse().slice(0, 40).map((m) => '<div class="card"><div class="muted">' + esc(new Date(m.ts).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })) + '</div><div style="white-space:pre-wrap">' + esc(m.text) + '</div></div>').join('');
+    if (k === 'psy-breath') return back + '<h1>Дыхание 4-7-8</h1><p class="sub">Вдох носом 4 секунды, пауза 7, выдох ртом 8. Повтори 4 раза.</p><div class="card" style="text-align:center"><div id="br-t" style="font-size:44px;font-weight:800;margin:14px 0">Готов?</div><div id="br-s" class="muted">Нажми «Начать»</div></div><button class="btn" style="width:100%" data-act="startbreath">Начать</button>';
+    return back + '<h1>ПИН-код раздела</h1><div class="field"><label>Новый ПИН (4 цифры), пусто = без кода</label><input id="pp" inputmode="numeric" maxlength="4"></div><button class="btn" style="width:100%" data-act="savepin">Сохранить</button>';
+  }
+
+  /* планирование и помощь */
+  function viewPlan() {
+    const now = new Date(); const open = S.tasks.filter((t) => !t.done && !isSep(t));
+    const days = []; for (let i = 0; i < 7; i++) { const d = ymd(addDays(now, i)); days.push([d, open.filter((t) => t.date === d).sort(byDue)]); }
+    const und = open.filter((t) => !t.date);
+    return back + '<h1>Планирование</h1><p class="sub">Неделя вперёд и цели</p><div class="field"><label>Цели недели</label><textarea id="plan-g" rows="3" placeholder="3 главные вещи, которые сделать">' + esc((S.plan && S.plan.goals) || '') + '</textarea></div><button class="btn ghost" style="width:100%;margin-bottom:6px" data-act="savegoals">Сохранить цели</button>' +
+      days.map(([d, a]) => '<h2>' + esc(dayLabel(d)) + '</h2>' + (a.length ? a.map(taskHTML).join('') : '<div class="muted" style="padding:0 6px">свободно</div>')).join('') +
+      '<h2>Без даты (' + und.length + ')</h2>' + und.slice(0, 15).map(taskHTML).join('') + '<p class="muted">Совет: у каждой задачи без даты поставь день. Нажми на задачу и выбери дату.</p>';
+  }
+  function viewHelp() {
+    return back + '<h1>Помощь</h1><div class="card"><b>Как записать задачу</b><p class="muted">Нажми микрофон или «+» и скажи/напиши: «завтра в 10 созвон», «каждый понедельник в 9 планёрка», «в пятницу сдать отчёт, срочно».</p></div>' +
+      '<div class="card"><b>Проекты</b><p class="muted">Вкладка «Проекты». Задача попадает в проект, если в поле «Метка» стоит его название. Проект с пометкой «отдельно» не показывается в «Сегодня» (для Iron Tours и других закрытых дел).</p></div>' +
+      '<div class="card"><b>Таймеры и напоминания</b><p class="muted">Ещё → Таймеры. Напоминание к задаче: в карточке задачи выбери «Напомнить за».</p></div>' +
+      '<div class="card"><b>Психология</b><p class="muted">Отдельный раздел с ПИН-кодом. Не попадает в сводку и ИИ-чат.</p></div>' +
+      '<div class="card"><b>Копия данных</b><p class="muted">Все данные хранятся только на телефоне. Ещё → Резервная копия. Сделай копию перед сменой телефона.</p></div>' +
+      '<button class="btn" style="width:100%;margin-top:8px" data-act="sub" data-sub="ai">Спросить ИИ-помощника</button>';
+  }
+  function viewLists2() { return back + viewLists(); }
+
+
+  /* боты и серверы: список, стадии, заметки; наполняется приватно */
+  const BSTG = [['idea', 'идея'], ['dev', 'разработка'], ['test', 'тест'], ['work', 'работает'], ['pause', 'пауза']];
+  const bots = () => S.bots || (S.bots = []);
+  function viewBots() {
+    const card = (b) => '<div class="card" data-act="editbot" data-id="' + b.id + '"><div class="row"><div class="grow"><b>' + esc(b.name) + '</b><div class="muted">' + esc([b.kind, b.host].filter(Boolean).join(' · ')) + '</div>' + (b.note ? '<div class="muted" style="margin-top:4px">' + esc(b.note) + '</div>' : '') + '</div><span class="stg s-' + (b.stage === 'dev' ? 'test' : b.stage) + '">' + esc((BSTG.find((x) => x[0] === b.stage) || BSTG[0])[1]) + '</span></div></div>';
+    const a = bots();
+    return back + '<h1>Боты и серверы</h1><p class="sub">Что у меня есть и на какой стадии. Пароли и ключи сюда не писать.</p><button class="btn" style="width:100%;margin:8px 0" data-act="editbot" data-id="">+ Добавить</button>' +
+      (a.length ? a.map(card).join('') : '<div class="empty">Список пуст. Добавь ботов вручную или через импорт (Резервная копия → Добавить из файла).</div>');
   }
 
   const STAT = { 'Свободен': 'st-free', 'В аренде': 'st-rent', 'Бронь': 'st-book', 'Ремонт': 'st-fix', 'ТО': 'st-fix' };
@@ -467,7 +581,7 @@
 
   function viewBackup() {
     return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Резервная копия</h1><p class="sub">Данные хранятся только на этом телефоне. Сделай копию перед сменой телефона.</p>' +
-      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="expdata">Скопировать данные (JSON)</button><div class="field"><label>Вставь сюда сохранённые данные, чтобы вернуть</label><textarea id="imp" rows="6"></textarea></div><button class="btn ghost" style="width:100%" data-act="impdata">Восстановить из вставленного</button>';
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="expdata">Скопировать данные (JSON)</button><div class="field"><label>Вставь сюда сохранённые данные, чтобы вернуть</label><textarea id="imp" rows="6"></textarea></div><button class="btn ghost" style="width:100%" data-act="impdata">Восстановить из вставленного</button><h2>Добавить из файла импорта</h2><div class="field"><textarea id="imp2" rows="4" placeholder="JSON с проектами, задачами, заметками"></textarea></div><button class="btn ghost" style="width:100%" data-act="mergeimp">Добавить к моим данным</button>';
   }
 
   function render() {
@@ -475,10 +589,10 @@
     let h = '';
     if (UI.sub) {
       const k = UI.sub.t;
-      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
-    } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'lists' ? viewLists() : viewMore();
+      h = k === 'list' ? (S.lists.find((l) => l.id === UI.sub.id) ? viewListDetail(S.lists.find((l) => l.id === UI.sub.id)) : '') : k === 'notes' ? viewNotes() : k === 'project' ? viewProject() : k === 'timers' ? viewTimers() : k === 'books' ? viewBooks() : k === 'plan' ? viewPlan() : k === 'help' ? viewHelp() : k === 'bots' ? viewBots() : k === 'lists2' ? viewLists2() : k === 'psy' ? viewPsy() : k.indexOf('psy-') === 0 ? viewPsySub(k) : k === 'bikes' ? viewBikes() : k === 'shops' ? viewShops() : k === 'asks' ? viewAsks() : k === 'ask' ? viewAsk() : k === 'report' ? viewReport() : k === 'hints' ? viewHints() : k === 'settings' ? viewSettings() : k === 'ai' ? viewAI() : viewBackup();
+    } else h = UI.tab === 'today' ? viewToday() : UI.tab === 'cal' ? viewCal() : UI.tab === 'proj' ? viewProjects() : viewMore();
     const v = $('#view'); const st = v.scrollTop; v.innerHTML = h; v.scrollTop = st;
-    $('#fabs').style.display = UI.sub && ['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask'].includes(UI.sub.t) ? 'none' : 'flex';
+    $('#fabs').style.display = UI.sub && (['settings', 'backup', 'report', 'ai', 'shops', 'asks', 'ask', 'timers', 'psy', 'help', 'books', 'bots'].includes(UI.sub.t) || UI.sub.t.indexOf('psy-') === 0) ? 'none' : 'flex';
   }
 
   /* ---------- листы ---------- */
@@ -554,12 +668,13 @@
     });
   }
 
+  let addTag = '';
   function openAdd(prefill, defaultDate) {
     const el = sheet('<h3>Новая задача</h3><div class="addbox"><textarea id="addtxt" placeholder="Напиши или нажми микрофон: «завтра в 10 созвон», «каждый день в 8:30 план»">' + esc(prefill || '') + '</textarea><button class="mic" id="addmic">' + IC.mic + '</button></div><div class="preview" id="addprev"></div><div class="btns"><button class="btn ghost" id="addmore">Добавить и править</button><button class="btn" id="addok">Добавить</button></div>', (e) => {
       const ta = $('#addtxt', e); const prev = $('#addprev', e);
       const upd = () => { const p = parse(ta.value); if (!p.date && defaultDate && ta.value.trim()) p.date = defaultDate; prev.innerHTML = ta.value.trim() ? previewChips(p) : ''; return p; };
       ta.addEventListener('input', upd); upd(); setTimeout(() => ta.focus(), 250);
-      const commit = (edit) => { if (!ta.value.trim()) return; const p = upd(); const t = newTask(p); addTask(t); closeTop(); render(); if (edit) setTimeout(() => editTask(t.id), 250); };
+      const commit = (edit) => { if (!ta.value.trim()) return; const p = upd(); const t = newTask(p, addTag ? { tag: addTag } : undefined); addTag = ''; addTask(t); closeTop(); render(); if (edit) setTimeout(() => editTask(t.id), 250); };
       $('#addok', e).onclick = () => commit(false); $('#addmore', e).onclick = () => commit(true);
       const mic = $('#addmic', e);
       mic.onclick = () => { if (Voice.on) { Voice.stop(); return; } mic.classList.add('live'); mic.innerHTML = IC.stop; Voice.start((t) => { ta.value = t; upd(); }, (text, err) => { mic.classList.remove('live'); mic.innerHTML = IC.mic; if (err) toast(esc(err)); else if (text) { ta.value = text; upd(); } }); };
@@ -576,7 +691,7 @@
     sheet('<h3>Задача</h3><div class="field"><label>Что сделать</label><input id="e-title" value="' + esc(t.title) + '"></div><div class="grid2"><div class="field"><label>Дата</label><input type="date" id="e-date" value="' + esc(t.date || '') + '"></div><div class="field"><label>Время</label><input type="time" id="e-time" value="' + esc(t.time || '') + '"></div></div>' +
       '<div class="grid2"><div class="field"><label>Повтор</label><select id="e-rep">' + REP_PRESETS.map((r) => '<option value="' + r[0] + '"' + (r[0] === rk ? ' selected' : '') + '>' + r[1] + '</option>').join('') + (rk === 'keep' ? '<option value="keep" selected>' + esc(repLabel(t.repeat)) + '</option>' : '') + '</select></div>' +
       '<div class="field"><label>Напомнить заранее</label><select id="e-lead">' + [[0, 'В момент'], [5, 'За 5 мин'], [15, 'За 15 мин'], [30, 'За 30 мин'], [60, 'За 1 час'], [1440, 'За 1 день']].map((l) => '<option value="' + l[0] + '"' + (l[0] === t.lead ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></div></div>' +
-      '<div class="grid2"><div class="field"><label>Важность</label><select id="e-pri"><option value="0"' + (t.priority === 0 ? ' selected' : '') + '>Обычная</option><option value="1"' + (t.priority === 1 ? ' selected' : '') + '>Важно</option><option value="2"' + (t.priority === 2 ? ' selected' : '') + '>Срочно</option></select></div><div class="field"><label>Метка</label><input id="e-tag" value="' + esc(t.tag) + '"></div></div>' +
+      '<div class="grid2"><div class="field"><label>Важность</label><select id="e-pri"><option value="0"' + (t.priority === 0 ? ' selected' : '') + '>Обычная</option><option value="1"' + (t.priority === 1 ? ' selected' : '') + '>Важно</option><option value="2"' + (t.priority === 2 ? ' selected' : '') + '>Срочно</option></select></div><div class="field"><label>Метка</label><input id="e-tag" list="projl" value="' + esc(t.tag) + '"><datalist id="projl">' + projects().map((p) => '<option value="' + esc(p.name) + '">').join('') + '</datalist></div></div>' +
       '<div class="field"><label>Заметка</label><textarea id="e-notes" rows="3">' + esc(t.notes) + '</textarea></div><div class="btns"><button class="btn danger" id="e-del">Удалить</button><button class="btn" id="e-ok">Сохранить</button></div>', (e) => {
       $('#e-ok', e).onclick = () => { t.title = $('#e-title', e).value.trim() || t.title; t.date = $('#e-date', e).value || null; t.time = $('#e-time', e).value || null; const k = $('#e-rep', e).value; t.repeat = repFromKey(k, t.repeat); if (t.repeat && !t.date) t.date = todayStr(); t.lead = +$('#e-lead', e).value; t.priority = +$('#e-pri', e).value; t.tag = $('#e-tag', e).value.trim(); t.notes = $('#e-notes', e).value; save(); closeTop(); render(); };
       $('#e-del', e).onclick = () => { S.tasks = S.tasks.filter((x) => x.id !== id); save(); closeTop(); render(); };
@@ -607,6 +722,7 @@
           if (list.length >= 440) break;
         }
       }
+      timers().forEach((t, k) => { if (t.endAt > now + 2000) list.push({ id: 9000 + k, title: '⏰ ' + (t.label || 'Таймер'), body: 'Время вышло', schedule: { at: new Date(t.endAt), allowWhileIdle: true }, channelId: 'tasks' }); });
       if (S.settings.digest) { const [hh, mm] = (S.settings.digestTime || '08:30').split(':').map(Number); list.push({ id: 1, title: 'Доброе утро', body: 'Открой план дня: задачи, чек-листы и подсказки', schedule: { on: { hour: hh, minute: mm }, allowWhileIdle: true }, channelId: 'tasks' }); }
       if (list.length) await LN.schedule({ notifications: list });
     } catch (e) { console.log('reschedule', e); }
@@ -629,11 +745,51 @@
 
   /* ---------- действия ---------- */
   const A = {
+    editbot(d) {
+      const b = d.id ? bots().find((x) => x.id === d.id) : { name: '', kind: '', host: '', stage: 'idea', note: '' };
+      sheet('<h3>Бот или сервер</h3><div class="field"><label>Название</label><input id="bt-n" value="' + esc(b.name) + '"></div><div class="grid2"><div class="field"><label>Что это</label><input id="bt-k" value="' + esc(b.kind) + '" placeholder="Telegram-бот, сервер..."></div><div class="field"><label>Где работает</label><input id="bt-h" value="' + esc(b.host) + '"></div></div><div class="field"><label>Стадия</label><select id="bt-s">' + BSTG.map((x) => '<option value="' + x[0] + '"' + (b.stage === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div><div class="field"><label>Заметка: что дальше</label><textarea id="bt-t" rows="3">' + esc(b.note) + '</textarea></div><button class="btn" id="bt-ok" style="width:100%;margin-bottom:8px">Сохранить</button>' + (d.id ? '<button class="btn danger" id="bt-del" style="width:100%">Удалить</button>' : ''), (e) => {
+        $('#bt-ok', e).onclick = () => { const n = $('#bt-n', e).value.trim(); if (!n) return; if (!d.id) { b.id = uid('r'); bots().push(b); } Object.assign(b, { name: n, kind: $('#bt-k', e).value.trim(), host: $('#bt-h', e).value.trim(), stage: $('#bt-s', e).value, note: $('#bt-t', e).value.trim() }); save(); closeTop(); render(); };
+        const del = $('#bt-del', e); if (del) del.onclick = () => { S.bots = bots().filter((x) => x.id !== d.id); save(); closeTop(); render(); };
+      });
+    },
+    openproj(d) { UI.sub = { t: 'project', id: d.id }; pushLayer(() => { UI.sub = null; render(); }); render(); $('#view').scrollTop = 0; },
+    addtoproj(d) { const p = projects().find((x) => x.id === d.id); if (!p) return; addTag = p.name; openAdd('', null); },
+    newproj() { A.editproj({ id: '' }); },
+    editproj(d) {
+      const p = d.id ? projects().find((x) => x.id === d.id) : { name: '', emoji: '📁', sep: false };
+      sheet('<h3>' + (d.id ? 'Проект' : 'Новый проект') + '</h3><div class="grid2"><div class="field"><label>Значок</label><input id="pr-e" value="' + esc(p.emoji) + '"></div><div class="field"><label>Название</label><input id="pr-n" value="' + esc(p.name) + '"></div></div><label class="row" style="margin:6px 0 12px"><input type="checkbox" id="pr-s"' + (p.sep ? ' checked' : '') + '> <span>Отдельно: задачи не показывать в «Сегодня»</span></label><button class="btn" id="pr-ok" style="width:100%">Сохранить</button>', (e) => {
+        $('#pr-ok', e).onclick = () => { const n = $('#pr-n', e).value.trim(); if (!n) return; if (d.id) { const old = p.name; p.name = n; if (old !== n) S.tasks.forEach((t) => { if (t.tag === old) t.tag = n; }); } else projects().push(p), p.id = uid('p'); p.emoji = $('#pr-e', e).value || '📁'; p.sep = $('#pr-s', e).checked; save(); closeTop(); render(); };
+      });
+    },
+    delproj(d) { if (!confirm('Удалить проект? Задачи останутся.')) return; S.projects = projects().filter((x) => x.id !== d.id); save(); closeTop(); },
+    starttimer(d) { const m = +d.m || +($('#tm-m') && $('#tm-m').value); if (!m || m < 1) { toast('Укажи минуты'); return; } const l = (d.m ? '' : $('#tm-l').value.trim()) || m + ' мин'; timers().push({ id: uid('m'), label: l, endAt: Date.now() + m * 60000 }); save(); render(); },
+    deltimer(d) { S.timers = timers().filter((t) => t.id !== d.id); save(); render(); },
+    swtoggle() { if (SW.at) { SW.acc += Date.now() - SW.at; SW.at = 0; } else SW.at = Date.now(); render(); },
+    swreset() { SW.at = 0; SW.acc = 0; render(); },
+    editbook(d) {
+      const b = d.id ? S.books.find((x) => x.id === d.id) : { title: '', author: '', topic: '', status: 'хочу', note: '' };
+      sheet('<h3>Книга или материал</h3><div class="field"><label>Название</label><input id="bk-t" value="' + esc(b.title) + '"></div><div class="grid2"><div class="field"><label>Автор</label><input id="bk-a" value="' + esc(b.author) + '"></div><div class="field"><label>Тема</label><input id="bk-p" value="' + esc(b.topic) + '"></div></div><div class="field"><label>Статус</label><select id="bk-s">' + BOOKST.map((s) => '<option' + (b.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></div><div class="field"><label>Заметка</label><textarea id="bk-n" rows="2">' + esc(b.note) + '</textarea></div><button class="btn" id="bk-ok" style="width:100%;margin-bottom:8px">Сохранить</button>' + (d.id ? '<button class="btn danger" id="bk-del" style="width:100%">Удалить</button>' : ''), (e) => {
+        $('#bk-ok', e).onclick = () => { const t = $('#bk-t', e).value.trim(); if (!t) return; if (!d.id) { b.id = uid('b'); (S.books = S.books || []).push(b); } Object.assign(b, { title: t, author: $('#bk-a', e).value.trim(), topic: $('#bk-p', e).value.trim(), status: $('#bk-s', e).value, note: $('#bk-n', e).value.trim() }); save(); closeTop(); render(); };
+        const del = $('#bk-del', e); if (del) del.onclick = () => { S.books = S.books.filter((x) => x.id !== d.id); save(); closeTop(); render(); };
+      });
+    },
+    savemood() { const v = +$('#pm-s').value; if (!(v >= 1 && v <= 10)) { toast('Число от 1 до 10'); return; } psy().mood.push({ ts: Date.now(), score: v, note: $('#pm-n').value.trim() }); save(); render(); },
+    savethought() { const g = (i) => $('#pt-' + i).value.trim(); if (!g('b')) return; psy().thoughts.push({ ts: Date.now(), a: g('a'), b: g('b'), c: g('c'), d: g('d'), e: g('e') }); save(); render(); },
+    savejournal() { const t = $('#pj-t').value.trim(); if (!t) return; psy().journal.push({ ts: Date.now(), text: t }); save(); render(); },
+    savepin() { const v = $('#pp').value.trim(); if (v && !/^\d{4}$/.test(v)) { toast('Нужно 4 цифры'); return; } psy().pin = v; psyOk = true; save(); toast('Готово'); },
+    savegoals() { S.plan = { goals: $('#plan-g').value }; save(); toast('Сохранено'); },
+    startbreath() {
+      const t = $('#br-t'), st = $('#br-s'); const ph = [['Вдох', 4], ['Пауза', 7], ['Выдох', 8]]; let n = 0; clearInterval(A._br);
+      let i = 0, left = ph[0][1]; const draw = () => { if (!$('#br-t')) { clearInterval(A._br); return; } $('#br-t').textContent = left; $('#br-s').textContent = ph[i][0] + ' · круг ' + (n + 1) + ' из 4'; };
+      draw(); A._br = setInterval(() => { left--; if (left <= 0) { i++; if (i >= 3) { i = 0; n++; } if (n >= 4) { clearInterval(A._br); $('#br-t').textContent = 'Готово'; $('#br-s').textContent = 'Как ты теперь?'; return; } left = ph[i][1]; } draw(); }, 1000);
+    },
+    mergeimp() { try { const j = JSON.parse($('#imp2').value); ['projects', 'tasks', 'notes', 'books', 'lists', 'bots'].forEach((k) => { if (Array.isArray(j[k])) { S[k] = S[k] || []; j[k].forEach((x) => { x.id = x.id || uid('x'); if (!S[k].some((y) => y.id === x.id)) S[k].push(x); }); } }); save(); toast('Добавлено'); render(); } catch (e) { toast('Не получилось прочитать'); } },
     tab(d) { UI.tab = d.tab; UI.sub = null; UI.edit = false; layers.length = 0; render(); $('#view').scrollTop = 0; },
     filter(d) { UI.filter = d.f; render(); },
     toggle(d, e) { e.stopPropagation(); toggle(d.id); },
     edit(d) { editTask(d.id); },
-    sub(d) { UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
+    sub(d) { if (d.sub === 'psy' && psy().pin && !psyOk) { const v = prompt('ПИН-код раздела'); if (v !== psy().pin) { toast('Неверный ПИН'); return; } psyOk = true; }
+      UI.sub = { t: d.sub }; pushLayer(() => { UI.sub = null; UI.edit = false; render(); }); render(); $('#view').scrollTop = 0; },
     goasks() { UI.sub = { t: 'asks' }; render(); $('#view').scrollTop = 0; },
     newask() {
       const yr = new Date().getFullYear(); const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';

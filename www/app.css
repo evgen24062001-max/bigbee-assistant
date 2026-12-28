@@ -1,18 +1,21 @@
 :root{
-  --bg:#FAF7F0;--card:#FFFFFF;--ink:#1D1B16;--ink2:#6B665B;--line:#ECE6D8;
-  --accent:#F2A900;--accent-ink:#1D1B16;--accent-soft:#FFF1CC;
+  --bg:#F3F8F6;--card:#FFFFFF;--ink:#14201C;--ink2:#5C6F69;--line:#DCE9E4;
+  --accent:#0FA37F;--accent-ink:#FFFFFF;--accent-soft:#D9F2EA;--violet:#7B5CE0;
+  --grad:linear-gradient(135deg,#0FA37F 0%,#2FB7C9 45%,#7B5CE0 100%);
   --ok:#2E9E6B;--warn:#E0782B;--bad:#D6453D;--blue:#3B6FD8;
-  --shadow:0 6px 24px rgba(40,30,0,.08);--r:18px;
+  --shadow:0 6px 24px rgba(30,70,90,.10);--r:18px;
   --top:max(env(safe-area-inset-top),var(--safe-top,30px));
   --bot:max(env(safe-area-inset-bottom),var(--safe-bot,16px));
 }
 :root[data-theme=dark]{
-  --bg:#12110E;--card:#1C1A16;--ink:#F4F0E6;--ink2:#9E9888;--line:#2B2820;
-  --accent:#FFC21A;--accent-ink:#1A1400;--accent-soft:#3A2E08;--shadow:0 6px 24px rgba(0,0,0,.4);
+  --bg:#0D1315;--card:#162024;--ink:#EAF5F1;--ink2:#8FA7A0;--line:#233137;
+  --accent:#34D3A8;--accent-ink:#04231B;--accent-soft:#12392F;--violet:#A58BFF;
+  --grad:linear-gradient(135deg,#1FBF98 0%,#3AA7D8 45%,#8F6FF0 100%);--shadow:0 6px 24px rgba(0,0,0,.45);
 }
 @media (prefers-color-scheme:dark){:root[data-theme=auto]{
-  --bg:#12110E;--card:#1C1A16;--ink:#F4F0E6;--ink2:#9E9888;--line:#2B2820;
-  --accent:#FFC21A;--accent-ink:#1A1400;--accent-soft:#3A2E08;--shadow:0 6px 24px rgba(0,0,0,.4);}}
+  --bg:#0D1315;--card:#162024;--ink:#EAF5F1;--ink2:#8FA7A0;--line:#233137;
+  --accent:#34D3A8;--accent-ink:#04231B;--accent-soft:#12392F;--violet:#A58BFF;
+  --grad:linear-gradient(135deg,#1FBF98 0%,#3AA7D8 45%,#8F6FF0 100%);--shadow:0 6px 24px rgba(0,0,0,.45);}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:-apple-system,Roboto,"Segoe UI",system-ui,sans-serif;font-size:16px;overscroll-behavior:none}
@@ -115,3 +118,15 @@ a.btn{text-decoration:none}
 .st-free{background:rgba(46,158,107,.15);color:var(--ok)}.st-rent{background:rgba(59,111,216,.15);color:var(--blue)}
 .st-fix{background:rgba(214,69,61,.15);color:var(--bad)}.st-book{background:rgba(224,120,43,.15);color:var(--warn)}
 pre.out{white-space:pre-wrap;background:var(--card);border-radius:14px;padding:12px;font-size:13px;line-height:1.4;border:1px solid var(--line);max-height:50vh;overflow:auto}
+
+/* v20: перламутровый стиль */
+html,body{background:var(--bg) linear-gradient(160deg,rgba(15,163,127,.08),rgba(123,92,224,.07) 55%,rgba(47,183,201,.08)) fixed}
+.hero,.btn,.fab{background:var(--grad)!important;color:#fff!important}
+.fab.big{box-shadow:0 8px 24px rgba(123,92,224,.4)}
+.btn.ghost{background:var(--card)!important;color:var(--ink)!important}
+.btn.danger{background:rgba(214,69,61,.12)!important;color:var(--bad)!important}
+.card{border:1px solid rgba(255,255,255,.55);background-image:linear-gradient(135deg,rgba(255,255,255,.0),rgba(123,92,224,.04))}
+.seg button.on{background:var(--grad);color:#fff}
+h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.stg{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--accent-soft);color:var(--ink)}
+.stg.s-work{background:rgba(46,158,107,.18)}.stg.s-test{background:rgba(224,120,43,.18)}.stg.s-idea{background:rgba(123,92,224,.18)}.stg.s-pause{background:var(--line)}
