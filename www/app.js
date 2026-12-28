@@ -336,10 +336,11 @@
 
   /* ---------- ИИ: любой OpenAI-совместимый сервис, ключ только на телефоне ---------- */
   const PRESETS = {
-    nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
-    groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+    nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
+    groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b' },
     gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
-    openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'nvidia/nemotron-3.5-lightning:free' },
+    server: { name: 'Мой сервер', base: '', model: 'auto' },
     custom: { name: 'Другой (свой адрес)', base: '', model: '' },
   };
   const AI = {
@@ -363,7 +364,7 @@
         body = { model: c.model, messages, temperature: 0.4, max_tokens: 1200 };
       }
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : c.preset === 'server' ? 'Нет связи с сервером. Включи Tailscale на телефоне и проверь, что компьютер-сервер работает.' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
       let j = null; try { j = typeof r.json === 'function' ? await r.json() : r.data; } catch (e) {}
       if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) {} }
       const jj = Array.isArray(j) ? j[0] : j;
@@ -402,7 +403,7 @@
     let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>ИИ-помощник</h1>';
     if (!c.key) return h + '<p class="sub">Ключ ещё не вставлен. Бесплатный ключ берётся на сайте провайдера, инструкция в чате проекта.</p><button class="btn" style="width:100%" data-act="sub" data-sub="settings">Открыть настройки ИИ</button>';
     h += '<p class="sub">' + esc(PRESETS[c.preset] ? PRESETS[c.preset].name : 'Свой сервис') + ' · ' + esc(c.model) + '</p><div id="aichat">' + AI.hist.map(msgHTML).join('') + '</div>';
-    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи и парк</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx !== false ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
+    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx !== false ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
     h += '<div class="meta" style="margin:0 0 10px">' + ['Распланируй мой день', 'Что главное сегодня?', 'Составь план на неделю', 'Разбей задачу на шаги'].map((q) => '<button class="chip" data-act="aiquick" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>';
     h += '<div class="addbox" style="margin-bottom:12px"><textarea id="ai-q" rows="3" placeholder="Напиши или нажми микрофон и скажи вопрос"></textarea><button class="mic" id="ai-mic" data-act="aimic">' + IC.mic + '</button></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
     return h;
@@ -742,7 +743,7 @@
     if (id0 === 'ai-ctx') { UI.aiCtx = e.target.checked; return; }
     if (id0 && id0.startsWith('ai-') && id0 !== 'ai-q') {
       const c = AI.cfg();
-      if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (e.target.value !== 'custom') { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
+      if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (!['custom', 'server'].includes(e.target.value)) { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
       else if (id0 === 'ai-base') { const um = e.target.value.match(/https?:\/\/[^\s"']+/); c.base = um ? um[0] : e.target.value.trim(); e.target.value = c.base; } else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
       AI.set(c); return;
     }

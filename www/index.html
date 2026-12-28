@@ -20,7 +20,7 @@
 /* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
 (function () {
   var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
-  var BUNDLED_V = 24;
+  var BUNDLED_V = 25;
   var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
   var ls = window.localStorage;
   function inject(files) {
@@ -40,7 +40,13 @@
   /* Личные данные, вложенные только в APK (personal.json, в репозитории его нет): добавляются один раз, ничего не заменяя */
   function addPersonal() {
     return fetch('personal.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (!d || !d.key || ls.getItem('bb_personal') === d.key) return;
+      if (!d) return;
+      if (d.ai && ls.getItem('bb_personal_ai') !== d.ai.id) {
+        var a = null; try { a = JSON.parse(ls.getItem('bb_ai')); } catch (e) {}
+        if (!a || !a.key || a.preset === 'server') ls.setItem('bb_ai', JSON.stringify(d.ai.cfg)); // свой ключ пользователя не трогаем
+        ls.setItem('bb_personal_ai', d.ai.id);
+      }
+      if (!d.key || ls.getItem('bb_personal') === d.key) return;
       var s = JSON.parse(ls.getItem('bb_state')); if (!s) return;
       ['projects', 'tasks', 'notes', 'books', 'lists', 'bots'].forEach(function (k) {
         if (!Array.isArray(d[k])) return; s[k] = s[k] || [];
