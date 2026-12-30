@@ -141,7 +141,7 @@
     if (out.time && !out.date) out.date = out.time > nowHM ? ymd(now) : ymd(addDays(now, 1));
 
     // заголовок
-    s = s.replace(/^\s*(?:пожалуйста[,\s]*)?(?:напомни(?:ть)?(?:\s+мне)?|добавь(?:\s+(?:мне\s+)?(?:задачу|в задачи|в список))?|создай(?:\s+задачу)?|поставь(?:\s+задачу)?|новая\s+задача|задача|запиши)(?=[\s,:.]|$)[\s,:.]*/i, ' ');
+    s = s.replace(/^\s*(?:пожалуйста[,\s]*)?(?:напомни(?:ть)?(?:\s+мне)?|(?:написать|напиши|добавить|создать|поставить|записать)\s+задачу|добавь(?:\s+(?:мне\s+)?(?:задачу|в задачи|в список))?|создай(?:\s+задачу)?|поставь(?:\s+задачу)?|новая\s+задача|задача|запиши)(?=[\s,:.]|$)[\s,:.]*/i, ' ');
     s = s.replace(/^\s*(?:мне\s+)?(?:надо|нужно|необходимо|не забыть|что)\s+/i, ' ');
     for (let i = 0; i < 3; i++) s = s.replace(/^\s*(?:в|во|на|к|до|и|а|что|чтобы|,|\.|-)(?=\s|$)\s*/i, ' ').replace(/\s*(?:^|\s)(?:в|во|на|к|до|и|а|по|,|\.|-)\s*$/i, ' ');
     s = s.replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.:;!-]+|[\s,;:-]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -153,6 +153,70 @@
     return out;
   }
 
-  const api = { parse, ymd, pad, addDays };
+  /* ---------- голосовые команды: текст -> список действий ---------- */
+  const VERB = '(?:постав[а-яё]+|заведи|завести|разбуд[а-яё]+|напомни[а-яё]*|напоминай|напоминать|запиш[а-яё]+|записать|добав[а-яё]+|созда[а-яё]+|откр(?:ой|ыть)|запусти[а-яё]*|построй|проложи|загугли|погугли|засеки|напиши|написать)';
+  // «напомни мне» или «напомни за час» в конце относятся к предыдущей фразе
+  const TAIL = new RegExp('^(?:напомни[а-яё]*|напоминай|напоминать)(?:\\s+мне)?(?:\\s+об\\s+этом)?(?:\\s+за\\s+(?:' + NUM_RE + '\\s+)?(?:полчаса|' + UNIT_RE + '))?[.!]?$', 'i');
+  const splitCommands = (t) => splitRaw(t).reduce((a, c) => { if (a.length && TAIL.test(c)) { if (/\sза\s/.test(c)) a[a.length - 1] += ', ' + c; } else a.push(c); return a; }, []);
+  const splitRaw = (t) => t.split(new RegExp('(?:\\s*[,.;!]\\s*(?:(?:и|а|потом|затем|ещё|еще|также)\\s+)*|\\s+(?:(?:и|а|потом|затем|ещё|еще|также)\\s+)+)(?=' + VERB + '(?![а-яё]))', 'i')).map((x) => x.trim()).filter(Boolean);
+  const MORE = Object.assign({ одиннадцать: 11, двенадцать: 12 }, NW);
+  const digits = (t) => t.replace(new RegExp('(^|[^а-яё])(' + Object.keys(MORE).sort((a, b) => b.length - a.length).join('|') + ')(?![а-яё])', 'gi'), (m, p, w) => p + MORE[w.toLowerCase()]);
+  const T_RE = '(\\d{1,2})(?:[:.\\s](\\d{2}))?(?![\\d:])(?:\\s*час(?:а|ов)?(?![а-яё]))?(?:\\s*(утра|дня|вечера|ночи)(?![а-яё]))?';
+  const mins = (h, m, part) => {
+    h = +h; m = +(m || 0); if (h > 23 || m > 59) return null;
+    if (part === 'утра' && h === 12) h = 0; else if (part === 'дня' && h >= 1 && h <= 6) h += 12; else if (part === 'вечера' && h < 12) h += 12; else if (part === 'ночи' && h === 12) h = 0; else if (part === 'ночи' && h >= 6 && h < 12) h += 12;
+    return h * 60 + m;
+  };
+  const hm = (x) => { x = ((x % 1440) + 1440) % 1440; return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
+
+  function parseAlarm(src, now) {
+    let t = ' ' + digits(src.toLowerCase()).replace(/\s+/g, ' ') + ' '; const a = { type: 'alarm', times: [], date: null, days: null }; let m;
+    if ((m = t.match(/через\s+(?:(\d+)\s*час[а-яё]*)?\s*(?:и\s+)?(?:(\d+)\s*мин[а-яё]*|(полчаса)|(полтора)\s+часа|(час)(?![а-яё]))?/)) && (m[1] || m[2] || m[3] || m[4] || m[5])) {
+      const d = new Date(now.getTime() + ((+m[1] || 0) * 60 + (+m[2] || 0) + (m[3] ? 30 : 0) + (m[4] ? 90 : 0) + (m[5] ? 60 : 0)) * 60000);
+      a.times = [pad(d.getHours()) + ':' + pad(d.getMinutes())]; a.date = ymd(d); return a;
+    }
+    let step = 0;
+    t = t.replace(/(?:с\s+)?(?:кажд[а-яё]+|через|интервал[а-яё]*(?:\s+в)?|раз\s+в|периодич[а-яё]*(?:\s+(?:в|по|каждые))?|по|шаг[а-яё]*(?:\s+в)?)?\s*(\d{1,3})\s*мин(?:ут[а-яё]*)?(?![а-яё])/g, (x, n) => { step = +n; return ' '; });
+    if (!step) t = t.replace(/кажд[а-яё]+\s+полчаса/, () => { step = 30; return ' '; });
+    const p = parse(t.replace(new RegExp(T_RE.replace('(\\d{1,2})', '(?:в|на|с|до|к)\\s+(\\d{1,2})') + '(?!\\s*(?:числ|' + MONTH_RE + '))', 'g'), ' '), now);
+    if (p.repeat && p.repeat.unit === 'day') a.days = [0, 1, 2, 3, 4, 5, 6]; else if (p.repeat && p.repeat.unit === 'week' && p.repeat.days) a.days = p.repeat.days; else a.date = p.date;
+    t = t.replace(new RegExp('\\d{1,2}\\s+(?:-?го\\s+)?(?:числа|' + MONTH_RE + ')', 'g'), ' ').replace(/\d+\s+будильник[а-яё]*/g, ' ');
+    if ((m = t.match(new RegExp('(?:^|\\s)с[о]?\\s+' + T_RE + '[\\s,]*(?:и\\s+)?(?:до|по)\\s+' + T_RE)))) {
+      let from = mins(m[1], m[2], m[3] || (m[6] !== 'утра' ? m[6] : undefined)), to = mins(m[4], m[5], m[6] || m[3]);
+      if (from != null && to != null) { if (to < from) to += 1440; for (let x = from; x <= to && a.times.length < 20; x += step || 10) a.times.push(hm(x)); }
+    } else {
+      const g = new RegExp('(?:^|[\\s,])(?:(?:в|на|к|и)\\s+)*' + T_RE, 'g'); const L = []; let k;
+      while ((k = g.exec(t))) L.push([k[1], k[2], k[3]]);
+      let part; for (let i = L.length - 1; i >= 0; i--) { if (L[i][2]) part = L[i][2]; else L[i][2] = part; }
+      L.forEach((x) => { const v = mins(x[0], x[1], x[2]); if (v != null && !a.times.includes(hm(v))) a.times.push(hm(v)); });
+      a.times = a.times.slice(0, 20);
+    }
+    return a.times.length ? a : { type: 'ask', text: 'Не понял, на какое время поставить будильник. Скажи, например: «будильник завтра на 7 утра».' };
+  }
+
+  function parseTimer(src) {
+    const t = digits(src.toLowerCase()); let sec = 0; let m;
+    if (/полчаса/.test(t)) sec += 1800; else if (/полтора\s+часа/.test(t)) sec += 5400; else if ((m = t.match(/(\d+)?\s*час(?![а-яё])|(\d+)\s*час(?:а|ов)/))) sec += (+(m[1] || m[2] || 1)) * 3600;
+    if ((m = t.match(/(\d+)\s*мин/))) sec += m[1] * 60; else if (/минуту/.test(t)) sec += 60;
+    if ((m = t.match(/(\d+)\s*сек/))) sec += +m[1];
+    return sec > 0 && sec <= 86400 ? { type: 'timer', seconds: sec } : { type: 'ask', text: 'Не понял, на сколько поставить таймер. Скажи, например: «таймер на 10 минут».' };
+  }
+
+  function commands(text, now) {
+    now = now || new Date();
+    return splitCommands(String(text || '').replace(/\s+/g, ' ').trim()).map((c) => {
+      let m;
+      if (/(?:удали|убери|отмени|выключи|отключи|покажи|открой)[а-яё]*\s+(?:[а-яё]+\s+){0,2}будильник/i.test(c)) return { type: 'showalarms' };
+      if ((m = c.match(/^(?:пожалуйста\s+)?(?:(?:запиши|записать|создай|создать|добавь|добавить|сделай|сделать|напиши|написать|новая)\s+)?(?:мне\s+)?(?:в\s+)?(?:новую\s+)?заметк[а-яё]+(?:\s+(?:о\s+том\s*,?\s*что|что))?\s*[:,.-]?\s*(.+)$/i))) return { type: 'note', text: m[1].charAt(0).toUpperCase() + m[1].slice(1) };
+      if (/будильник|(?:^|\s)разбуд/i.test(c)) return parseAlarm(c, now);
+      if (/(?:^|\s)таймер|^засеки/i.test(c)) return parseTimer(c);
+      if ((m = c.match(/^(?:(?:построй|проложи)[а-яё]*\s+маршрут|как\s+(?:доехать|добраться|проехать))\s+(?:до|в|во|к|на)?\s*(.+)$/i))) return { type: 'route', to: m[1] };
+      if ((m = c.match(/^(?:(?:за|по)гугли|(?:найди|поищи)\s+в\s+(?:интернете|гугле|google))\s+(.+)$/i))) return { type: 'search', q: m[1] };
+      if ((m = c.match(/^(?:открой|открыть|запусти|запустить)\s+(?:мне\s+)?(?:приложение\s+)?(.{2,40}?)[.!]?$/i))) return { type: 'app', name: m[1], text: c };
+      return { type: 'task', p: parse(c, now) };
+    });
+  }
+
+  const api = { parse, commands, ymd, pad, addDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Parser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

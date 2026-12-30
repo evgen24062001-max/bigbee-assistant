@@ -127,6 +127,7 @@
   function pushLayer(close) { history.pushState({ l: layers.length + 1 }, ''); layers.push(close); }
   let ignorePop = 0;
   window.addEventListener('popstate', () => { if (ignorePop > 0) { ignorePop--; return; } const c = layers.pop(); if (c) c(); });
+  const closeAll = () => { const n = layers.length; if (!n) return; while (layers.length) layers.pop()(); ignorePop++; history.go(-n); };
   const closeTop = () => { const c = layers.pop(); if (!c) return; c(); ignorePop++; history.back(); };
 
   /* ---------- экраны ---------- */
@@ -315,6 +316,7 @@
   }
   function viewHelp() {
     return back + '<h1>Помощь</h1><div class="card"><b>Как записать задачу</b><p class="muted">Нажми микрофон или «+» и скажи/напиши: «завтра в 10 созвон», «каждый понедельник в 9 планёрка», «в пятницу сдать отчёт, срочно».</p></div>' +
+      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Кнопку на экран телефона добавляет Ещё → Настройки.</p></div>' +
       '<div class="card"><b>Проекты</b><p class="muted">Вкладка «Проекты». Задача попадает в проект, если в поле «Метка» стоит его название. Проект с пометкой «отдельно» не показывается в «Сегодня» (для Iron Tours и других закрытых дел).</p></div>' +
       '<div class="card"><b>Таймеры и напоминания</b><p class="muted">Ещё → Таймеры. Напоминание к задаче: в карточке задачи выбери «Напомнить за».</p></div>' +
       '<div class="card"><b>Психология</b><p class="muted">Отдельный раздел с ПИН-кодом. Не попадает в сводку и ИИ-чат.</p></div>' +
@@ -424,6 +426,7 @@
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       viewPhoneCal() +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="pinvoice">Вынести голосовую кнопку на экран телефона</button>' +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { if (window.__bbV) return 'v' + window.__bbV; try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
@@ -497,25 +500,91 @@
   }
   const previewChips = (p) => [p.date && '📅 ' + dayLabel(p.date) + (p.time ? ' ' + p.time : ''), p.repeat && '🔁 ' + repLabel(p.repeat), p.priority === 2 && '🔥 срочно', p.priority === 1 && '❗ важно', p.lead && '🔔 за ' + leadText(p.lead)].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('');
 
+  /* ---------- выполнение голосовых команд ---------- */
+  const APP_NAMES = { телеграм: 'telegram', телеграмм: 'telegram', телегу: 'telegram', ватсап: 'whatsapp', вотсап: 'whatsapp', вацап: 'whatsapp', инстаграм: 'instagram', инсту: 'instagram', ютуб: 'youtube', хром: 'chrome', браузер: 'chrome', гугл: 'google', почту: 'gmail', карты: 'google карты', камеру: 'камера', музыку: 'музыка', галерею: 'галерея', тикток: 'tiktok', фейсбук: 'facebook', вайбер: 'viber', заметки: 'samsung notes', калькулятор: 'calculator', клод: 'claude' };
+  const AI_CMD = 'Преврати фразу пользователя в команды телефону. Ответь только JSON-массивом без пояснений. Виды: {"type":"alarm","times":["HH:MM"],"date":"YYYY-MM-DD" или null,"days":[0-6] или null} (все времена перечисли, 0 = воскресенье), {"type":"timer","seconds":число}, {"type":"note","text":"..."}, {"type":"task","title":"...","date":"YYYY-MM-DD" или null,"time":"HH:MM" или null,"lead":минут заранее,"notes":"..."}. Ничего не выдумывай. Непонятное запиши как task.';
+  const okDate = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null); const okTime = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : null);
+  function cleanAI(ans) {
+    const m = ans.match(/\[[\s\S]*\]/); if (!m) return []; const arr = JSON.parse(m[0]); if (!Array.isArray(arr)) return [];
+    return arr.slice(0, 10).map((a) => {
+      if (!a) return null;
+      if (a.type === 'alarm') { const times = (Array.isArray(a.times) ? a.times : []).filter(okTime).slice(0, 20); return times.length ? { type: 'alarm', times, date: okDate(a.date), days: Array.isArray(a.days) && a.days.length ? a.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : null } : null; }
+      if (a.type === 'timer') return a.seconds > 0 && a.seconds <= 86400 ? { type: 'timer', seconds: Math.round(a.seconds) } : null;
+      if (a.type === 'note') return a.text ? { type: 'note', text: String(a.text).slice(0, 4000) } : null;
+      if (a.type === 'task' && a.title) return { type: 'task', p: { title: String(a.title).slice(0, 200), date: okDate(a.date), time: okTime(a.time), lead: a.lead > 0 ? Math.round(+a.lead) : 0, notes: String(a.notes || '').slice(0, 400), repeat: null, priority: 0 } };
+      return null;
+    }).filter(Boolean);
+  }
+  async function understand(text) {
+    const local = Parser.commands(text); const words = (text.match(/будильник|разбуд|таймер|заметк|напомни|задач/gi) || []).length;
+    if (!AI.cfg().key || !(local.some((c) => c.type === 'ask') || words > local.length)) return local;
+    toast('Разбираю команду…', '', 13000);
+    try {
+      const now = new Date(); const ans = await Promise.race([AI.ask([{ role: 'system', content: AI_CMD + ' Сейчас ' + todayStr() + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ', ' + now.toLocaleDateString('ru-RU', { weekday: 'long' }) + '.' }, { role: 'user', content: text }]), new Promise((_, no) => setTimeout(() => no(new Error('долго')), 12000))]);
+      const got = cleanAI(ans); if (got.length) return got;
+    } catch (e) { console.log('команда', e); }
+    return local;
+  }
+  // «Часы» ставят разовый будильник только на ближайшее такое время, поэтому дальние даты записываем напоминанием
+  function nextRing(time) { const n = new Date(); const [h, m] = time.split(':').map(Number); return ymd(h * 60 + m > n.getHours() * 60 + n.getMinutes() ? n : addDays(n, 1)); }
+  async function runVoice(text) {
+    const cmds = await understand(text); const PA = cap('PhoneActions'); const out = []; const undo = []; let last = null;
+    if (cmds.length === 1 && cmds[0].type === 'task' && !S.settings.autosaveVoice) { const w = $('.toast'); if (w) w.remove(); openAdd(text); return; }
+    const addT = (p) => { const t = newTask(p); addTask(t); undo.push(() => { S.tasks = S.tasks.filter((x) => x.id !== t.id); }); return t; };
+    const when = (t) => [t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat), t.lead && 'напомнить за ' + leadText(t.lead)].filter(Boolean).join(' · ') || 'без срока';
+    const phone = async (f) => { if (!PA) throw new Error('Это работает в приложении на телефоне, начиная с версии 27'); return f(); };
+    let one = null; const alarms = []; const rings = [];
+    for (const c of cmds) {
+      if (c.type === 'task') { const t = addT(c.p); one = t; out.push(['✅', 'Задача: ' + t.title, when(t)]); }
+      else if (c.type === 'note') { const n = { id: uid('n'), title: c.text.length > 60 ? c.text.slice(0, 57) + '…' : c.text, body: c.text, pinned: false, updated: Date.now() }; S.notes.unshift(n); save(); undo.push(() => { S.notes = S.notes.filter((x) => x.id !== n.id); }); out.push(['📝', 'Заметка записана', c.text]); }
+      else if (c.type === 'alarm') c.times.forEach((x) => {
+        const [h, m] = x.split(':').map(Number);
+        if (c.days && c.days.length) { alarms.push({ h, m, days: c.days }); rings.push(x + ' (' + repText({ unit: 'week', every: 1, days: c.days }) + ')'); }
+        else if (!c.date || c.date === nextRing(x) || c.date === todayStr() && x <= pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())) { alarms.push({ h, m }); rings.push(dayLabel(nextRing(x)).toLowerCase() + ' ' + x); }
+        else { addT({ title: 'Будильник ' + x, date: c.date, time: x }); out.push(['🔔', 'Напоминание: ' + dayLabel(c.date) + ' ' + x, 'Телефон не умеет ставить разовый будильник на такую дату, поэтому это напоминание, а не будильник']); }
+      });
+      else if (c.type === 'ask') out.push(['❓', c.text, '']);
+      else last = c.type === 'timer' ? last : c;
+    }
+    const step = async (icon, title, sub, f) => { try { await phone(f); out.push([icon, title, sub]); } catch (e) { out.push(['⚠️', title + ': не получилось', String(e.message || e)]); } };
+    if (alarms.length) await step('⏰', alarms.length > 1 ? 'Будильники отправлены в «Часы»: ' + alarms.length : 'Будильник отправлен в «Часы»', rings.join(', '), () => PA.setAlarms({ alarms }));
+    for (const c of cmds) if (c.type === 'timer') await step('⏱️', 'Таймер отправлен в «Часы»', (c.seconds >= 60 ? Math.floor(c.seconds / 60) + ' мин ' : '') + (c.seconds % 60 ? c.seconds % 60 + ' сек' : ''), () => PA.setTimer({ seconds: c.seconds }));
+    if (last) {
+      if (last.type === 'showalarms') await step('⏰', 'Открыл будильники', 'Удалить их может только сам телефон, сделай это в «Часах»', () => PA.showAlarms());
+      if (last.type === 'route') await step('🗺️', 'Открыл карту', last.to, () => PA.route({ to: last.to }));
+      if (last.type === 'search') await step('🔎', 'Ищу в интернете', last.q, () => PA.search({ q: last.q }));
+      if (last.type === 'app') {
+        const nm = last.name.toLowerCase(); let r = null; try { r = await phone(() => PA.openApp({ names: [APP_NAMES[nm], nm].filter(Boolean) })); } catch (e) {}
+        if (r && r.found) out.push(['📱', 'Открыл приложение', r.label]); else { const t = addT(parse(last.text)); out.push(['✅', 'Задача: ' + t.title, 'Приложения с таким названием не нашёл, записал как задачу']); }
+      }
+    }
+    render(); const tt0 = $('.toast'); if (tt0) tt0.remove();
+    if (out.length === 1 && one) {
+      const tt = toast('Добавлено: <b>' + esc(one.title) + '</b><br><small>' + esc(when(one)) + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
+      $('[data-undo]', tt).onclick = () => { undo.forEach((f) => f()); save(); render(); tt.remove(); };
+      $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(one.id); }; return;
+    }
+    sheet('<h3>Готово</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + '</div></div>').join('') +
+      '<div class="btns" style="flex-wrap:wrap">' + (undo.length ? '<button class="btn ghost" id="vc-undo">Отменить записи</button>' : '') + (alarms.length ? '<button class="btn ghost" id="vc-al">Проверить будильники</button>' : '') + '<button class="btn" id="vc-more">Ещё команда</button></div>', (e) => {
+      const u = $('#vc-undo', e); if (u) u.onclick = () => { undo.forEach((f) => f()); save(); closeTop(); render(); };
+      const al = $('#vc-al', e); if (al) al.onclick = () => { if (PA) PA.showAlarms().catch(() => {}); };
+      $('#vc-more', e).onclick = () => { closeTop(); setTimeout(quickCapture, 250); };
+    });
+  }
   function quickCapture() {
+    if ($('.cap')) return;
     const el = document.createElement('div'); el.className = 'cap';
-    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу, срок и повтор</div><div class="muted" id="caphint">Например: «завтра в 15:30 позвонить владельцу срочно», «каждый понедельник в 9 отчёт»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
+    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу или команду</div><div class="muted" id="caphint">Например: «поставь будильники завтра с 7 до 7:30 каждые 10 минут», «запиши заметку…», «завтра в 15 позвонить»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
     document.body.appendChild(el);
     let closed = false;
     const close = () => { if (closed) return; closed = true; Voice.stop(); el.remove(); };
     pushLayer(() => { close(); });
     $('#capcancel', el).onclick = closeTop;
     $('#capstop', el).onclick = () => Voice.stop();
-    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = previewChips(parse(t)); }, (text, err) => {
+    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = /будильник|разбуд|таймер|заметк/i.test(t) ? '' : previewChips(parse(t)); }, (text, err) => {
       if (closed) return; $('#capmic', el).classList.remove('live');
       if (err || !text.trim()) { $('#capsay', el).textContent = err || 'Ничего не услышал. Нажми и скажи ещё раз.'; $('#capstop', el).textContent = 'Ещё раз'; $('#capstop', el).onclick = () => { closeTop(); setTimeout(quickCapture, 250); }; return; }
-      const p = parse(text); closeTop();
-      if (S.settings.autosaveVoice) {
-        const t = newTask(p); addTask(t); render();
-        const tt = toast('Добавлено: <b>' + esc(t.title) + '</b><br><small>' + esc([t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat)].filter(Boolean).join(' · ') || 'без срока') + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
-        $('[data-undo]', tt).onclick = () => { S.tasks = S.tasks.filter((x) => x.id !== t.id); save(); render(); tt.remove(); };
-        $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(t.id); };
-      } else openAdd(text);
+      closeTop(); setTimeout(() => runVoice(text), 250); // история браузера должна успеть закрыть окно записи
     });
   }
 
@@ -615,6 +684,10 @@
     const P = cap('PhoneCalendar'); const list = (PC.info && PC.info.calendars) || []; const on = S.settings.phoneCal !== false;
     return '<div class="card row"><div class="grow"><b>Добавлять в календарь телефона</b><div class="muted" id="pc-note">' + esc(!P ? 'Работает в приложении на телефоне, начиная с версии 26' : on ? PC.note || 'Задачи с датой появятся в календаре' : 'Выключено. Уже добавленное остаётся') + '</div></div><input type="checkbox" id="s-phonecal" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       (P && on && list.length > 1 ? '<div class="field"><label>Календарь для новых напоминаний</label><select id="s-phonecalid">' + list.map((c, i) => '<option value="' + esc(c.id) + '"' + ((S.settings.phoneCalId || list[0].id) === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' : '');
+  }
+  async function initVoiceButton() {
+    const PA = cap('PhoneActions'); if (!PA) return;
+    try { await PA.addListener('voice', () => { closeAll(); setTimeout(quickCapture, 300); }); } catch (e) { console.log('voice', e); }
   }
   async function initNative() {
     const LN = cap('LocalNotifications'); if (!LN) return;
@@ -721,6 +794,7 @@
       });
     },
     copysum() { copy(summaryText()); },
+    async pinvoice() { const PA = cap('PhoneActions'); if (!PA) { toast('Это работает в приложении на телефоне, начиная с версии 27'); return; } const r = await PA.pinVoice(); if (!r.ok) toast('Экран телефона не разрешает добавить кнопку. Зажми иконку GH, затем зажми «Сказать GH» и перетащи на экран.', '', 9000); },
     expdata() { copy(JSON.stringify(S)); },
     impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; localStorage.setItem('bb_state', JSON.stringify(S)); toast('Данные восстановлены'); setTimeout(() => location.reload(), 900); } catch (e) { toast('Не получилось прочитать данные'); } },
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
@@ -795,6 +869,6 @@
 
   $('#fab-mic').onclick = quickCapture;
   $('#fab-add').onclick = () => openAdd('');
-  applyTheme(); render(); initNative(); if (window.__bbReady) window.__bbReady();
+  applyTheme(); render(); initVoiceButton(); initNative(); if (window.__bbReady) window.__bbReady();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 })();
