@@ -28,7 +28,7 @@
     now = now || new Date();
     let s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ';
     const orig = s.trim();
-    const out = { title: '', date: null, time: null, repeat: null, priority: 0, lead: 0 };
+    const out = { title: '', date: null, time: null, repeat: null, priority: 0, lead: 0, notes: '' };
     const cut = (re) => { const m = s.match(re); if (m) s = s.replace(re, ' '); return m; };
 
     // приоритет
@@ -37,15 +37,18 @@
 
     // напомнить за N до
     let m = cut(new RegExp('напомни[а-яё]*\\s+(?:мне\\s+)?за\\s+(?:' + NUM_RE + '\\s+)?' + UNIT_RE + '(?:\\s+до(?:\\s+(?:этого|начала|события))?)?', 'i'))
+      || cut(/(?:^|[\s,.;])(?:(?:я\s+)?(?:хочу|нужно|надо|поставь|сделай)\s+)?(?:напоминани[а-яё]*|напомнить|предупред[а-яё]*)\s+(?:мне\s+)?за\s+(пол\s?часа)(?![а-яё])/i)
+      || cut(new RegExp('(?:^|[\\s,.;])(?:(?:я\\s+)?(?:хочу|нужно|надо|поставь|сделай)\\s+)?(?:напоминани[а-яё]*|напомнить|предупред[а-яё]*)\\s+(?:мне\\s+)?за\\s+(?:' + NUM_RE + '\\s+)?' + UNIT_RE + '(?:\\s+до(?:\\s+(?:этого|начала|события))?)?', 'i'))
       || cut(new RegExp('за\\s+(?:' + NUM_RE + '\\s+)?' + UNIT_RE + '\\s+до(?:\\s+(?:этого|начала|события))?(?=[\\s.,]|$)', 'i'));
-    if (m) {
+    if (m && /^пол/i.test(m[1] || '')) out.lead = 30;
+    else if (m) {
       const n = m[1] ? num(m[1]) : 1; const u = unitOf(m[2]);
-      out.lead = u === 'minute' ? n : u === 'hour' ? n * 60 : u === 'day' ? n * 1440 : 0;
+      out.lead = u === 'minute' ? n : u === 'hour' ? n * 60 : u === 'day' ? n * 1440 : u === 'week' ? n * 10080 : 0;
     }
 
     if (!out.lead && /напомни/i.test(s) && (m = cut(new RegExp('(?:^|\\s)за\\s+(?:' + NUM_RE + '\\s+)?' + UNIT_RE + '(?![а-яё])', 'i')))) {
       const n = m[1] ? num(m[1]) : 1; const u = unitOf(m[2]);
-      out.lead = u === 'minute' ? n : u === 'hour' ? n * 60 : u === 'day' ? n * 1440 : 0;
+      out.lead = u === 'minute' ? n : u === 'hour' ? n * 60 : u === 'day' ? n * 1440 : u === 'week' ? n * 10080 : 0;
     }
 
     // повтор
@@ -106,7 +109,7 @@
     if (!out.time) {
       if ((m = cut(/(?:^|\s)(?:в|к|до|на)?\s*(\d{1,2})[:.](\d{2})(?![\d:])/))) { out.time = pad(+m[1]) + ':' + m[2]; }
       else if ((m = cut(/(?:^|\s)(?:в|к)\s*(\d{1,2})\s+(\d{2})(?![\d])(?!\s*(?:раз|штук|шт|мин|дн|ден|нед))/i)) && +m[1] < 24 && +m[2] < 60) { out.time = pad(+m[1]) + ':' + m[2]; }
-      else if ((m = cut(/(?:^|\s)(?:в|к)\s*(\d{1,2})(?:\s*час(?:а|ов)?)?(?:\s*(утра|дня|вечера|ночи))?(?![\d:.])(?!\s*(?:раз|штук|шт|мин|дн|ден|нед|числ|%))/i))) {
+      else if ((m = cut(/(?:^|\s)(?:в|к)\s*(\d{1,2})(?:\s*час(?:а|ов)?)?(?:\s*(утра|дня|вечера|ночи))?(?![\d:]|\.\d)(?!\s*(?:раз|штук|шт|мин|дн|ден|нед|числ|%))/i))) {
         let h = +m[1]; const part = (m[2] || '').toLowerCase();
         if (part === 'утра' && h === 12) h = 0;
         else if (part === 'дня') h = (h >= 1 && h <= 6) ? h + 12 : h;
@@ -142,6 +145,10 @@
     s = s.replace(/^\s*(?:мне\s+)?(?:надо|нужно|необходимо|не забыть|что)\s+/i, ' ');
     for (let i = 0; i < 3; i++) s = s.replace(/^\s*(?:в|во|на|к|до|и|а|что|чтобы|,|\.|-)(?=\s|$)\s*/i, ' ').replace(/\s*(?:^|\s)(?:в|во|на|к|до|и|а|по|,|\.|-)\s*$/i, ' ');
     s = s.replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.:;!-]+|[\s,;:-]+$/g, '').replace(/\s+/g, ' ').trim();
+    // длинная диктовка: первое предложение идёт в название, остальное в заметку
+    const cutAt = s.length > 70 ? s.search(/[.!?]\s+\S/) : -1;
+    out.notes = cutAt > 0 ? s.slice(cutAt + 1).trim() : '';
+    if (cutAt > 0) s = s.slice(0, cutAt);
     out.title = s ? s.charAt(0).toUpperCase() + s.slice(1) : orig;
     return out;
   }

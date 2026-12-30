@@ -83,7 +83,7 @@
 
   /* ---------- задачи ---------- */
   function newTask(p, over) {
-    return Object.assign({ id: uid('t'), title: p.title, notes: '', date: p.date || null, time: p.time || null, repeat: p.repeat || null, priority: p.priority || 0, done: false, tag: '', lead: p.lead || 0, created: Date.now() }, over || {});
+    return Object.assign({ id: uid('t'), title: p.title, notes: p.notes || '', date: p.date || null, time: p.time || null, repeat: p.repeat || null, priority: p.priority || 0, done: false, tag: '', lead: p.lead || 0, created: Date.now() }, over || {});
   }
   function addTask(t) { S.tasks.unshift(t); save(); }
   function toggle(id) {
@@ -423,6 +423,7 @@
     return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Настройки</h1>' +
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
+      viewPhoneCal() +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { if (window.__bbV) return 'v' + window.__bbV; try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
@@ -540,7 +541,7 @@
     const rk = repKey(t.repeat);
     sheet('<h3>Задача</h3><div class="field"><label>Что сделать</label><input id="e-title" value="' + esc(t.title) + '"></div><div class="grid2"><div class="field"><label>Дата</label><input type="date" id="e-date" value="' + esc(t.date || '') + '"></div><div class="field"><label>Время</label><input type="time" id="e-time" value="' + esc(t.time || '') + '"></div></div>' +
       '<div class="grid2"><div class="field"><label>Повтор</label><select id="e-rep">' + REP_PRESETS.map((r) => '<option value="' + r[0] + '"' + (r[0] === rk ? ' selected' : '') + '>' + r[1] + '</option>').join('') + (rk === 'keep' ? '<option value="keep" selected>' + esc(repLabel(t.repeat)) + '</option>' : '') + '</select></div>' +
-      '<div class="field"><label>Напомнить заранее</label><select id="e-lead">' + [[0, 'В момент'], [5, 'За 5 мин'], [15, 'За 15 мин'], [30, 'За 30 мин'], [60, 'За 1 час'], [1440, 'За 1 день']].map((l) => '<option value="' + l[0] + '"' + (l[0] === t.lead ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></div></div>' +
+      '<div class="field"><label>Напомнить заранее</label><select id="e-lead">' + [[0, 'В момент'], [5, 'За 5 мин'], [15, 'За 15 мин'], [30, 'За 30 мин'], [60, 'За 1 час'], [1440, 'За 1 день'], [2880, 'За 2 дня'], [10080, 'За неделю']].concat([0, 5, 15, 30, 60, 1440, 2880, 10080].includes(t.lead || 0) ? [] : [[t.lead, 'За ' + leadText(t.lead)]]).map((l) => '<option value="' + l[0] + '"' + (l[0] === t.lead ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></div></div>' +
       '<div class="grid2"><div class="field"><label>Важность</label><select id="e-pri"><option value="0"' + (t.priority === 0 ? ' selected' : '') + '>Обычная</option><option value="1"' + (t.priority === 1 ? ' selected' : '') + '>Важно</option><option value="2"' + (t.priority === 2 ? ' selected' : '') + '>Срочно</option></select></div><div class="field"><label>Метка</label><input id="e-tag" list="projl" value="' + esc(t.tag) + '"><datalist id="projl">' + projects().map((p) => '<option value="' + esc(p.name) + '">').join('') + '</datalist></div></div>' +
       '<div class="field"><label>Заметка</label><textarea id="e-notes" rows="3">' + esc(t.notes) + '</textarea></div><div class="btns"><button class="btn danger" id="e-del">Удалить</button><button class="btn" id="e-ok">Сохранить</button></div>', (e) => {
       $('#e-ok', e).onclick = () => { t.title = $('#e-title', e).value.trim() || t.title; t.date = $('#e-date', e).value || null; t.time = $('#e-time', e).value || null; const k = $('#e-rep', e).value; t.repeat = repFromKey(k, t.repeat); if (t.repeat && !t.date) t.date = todayStr(); t.lead = +$('#e-lead', e).value; t.priority = +$('#e-pri', e).value; t.tag = $('#e-tag', e).value.trim(); t.notes = $('#e-notes', e).value; save(); closeTop(); render(); };
@@ -576,12 +577,51 @@
       if (S.settings.digest) { const [hh, mm] = (S.settings.digestTime || '08:30').split(':').map(Number); list.push({ id: 1, title: 'Доброе утро', body: 'Открой план дня: задачи, чек-листы и подсказки', schedule: { on: { hour: hh, minute: mm }, allowWhileIdle: true }, channelId: 'tasks' }); }
       if (list.length) await LN.schedule({ notifications: list });
     } catch (e) { console.log('reschedule', e); }
+    syncCalendar(false);
+  }
+  /* ---------- календарь телефона ---------- */
+  const PC = { info: null, note: '' };
+  // Повтор в формате календаря; phase отличает «каждые 2 дня» с разным началом. Минуты и часы в календарь не пишем: их слишком много.
+  function calRule(t) {
+    const r = t.repeat; const d = new Date(t.date + 'T12:00:00'); const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const dayNo = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); const iv = r.every > 1 ? ';INTERVAL=' + r.every : '';
+    if (r.unit === 'day') return { rule: 'FREQ=DAILY' + iv, phase: dayNo % r.every };
+    if (r.unit === 'week') { const ds = r.days && r.days.length ? r.days : [d.getDay()]; return { rule: 'FREQ=WEEKLY' + (r.days && r.days.length ? '' : iv) + ';BYDAY=' + ds.map((x) => WD[x]).join(','), phase: r.days && r.days.length ? 0 : dayNo % (7 * r.every) }; }
+    if (r.unit === 'month') { const n = d.getDate(); const by = n <= 28 ? ';BYMONTHDAY=' + n : ';BYMONTHDAY=' + Array.from({ length: n - 27 }, (_, i) => 28 + i).join(',') + ';BYSETPOS=-1'; return { rule: 'FREQ=MONTHLY' + iv + by, phase: (d.getFullYear() * 12 + d.getMonth()) % r.every }; }
+    return null;
+  }
+  function calItems() {
+    const out = []; const now = Date.now();
+    S.tasks.forEach((t) => {
+      if (t.done || !t.date) return;
+      const first = t.repeat ? occurrences(t)[0] : dt({ date: t.date, time: t.time || '09:00' }); if (!first || isNaN(first)) return;
+      if (!t.repeat && first.getTime() <= now) return;
+      const rule = t.repeat ? calRule(t) : null; if (t.repeat && !rule) return;
+      const it = { id: t.id, title: t.title, notes: t.notes || '', start: first.getTime(), lead: t.lead || 0, rrule: rule ? rule.rule : '' };
+      // у повтора дата сдвигается после каждой отметки, событие из-за этого не переписываем
+      it.sig = JSON.stringify([it.title, it.notes, it.lead, it.rrule, rule ? (t.time || '') + '/' + rule.phase : it.start]); out.push(it);
+    });
+    return out;
+  }
+  async function syncCalendar(ask) {
+    const P = cap('PhoneCalendar'); if (!P || S.settings.phoneCal === false) return;
+    try {
+      PC.info = ask ? await P.requestAccess() : await P.status();
+      if (PC.info.state !== 'granted') { PC.note = 'Нет доступа к календарю. Включи переключатель ещё раз или разреши доступ в настройках телефона.'; return; }
+      const r = await P.sync({ items: calItems(), calendarId: S.settings.phoneCalId || '' }); PC.note = 'Работает. Напоминаний в календаре: ' + r.total;
+    } catch (e) { PC.note = 'Не получилось: ' + (e.message || e); }
+  }
+  function viewPhoneCal() {
+    const P = cap('PhoneCalendar'); const list = (PC.info && PC.info.calendars) || []; const on = S.settings.phoneCal !== false;
+    return '<div class="card row"><div class="grow"><b>Добавлять в календарь телефона</b><div class="muted" id="pc-note">' + esc(!P ? 'Работает в приложении на телефоне, начиная с версии 26' : on ? PC.note || 'Задачи с датой появятся в календаре' : 'Выключено. Уже добавленное остаётся') + '</div></div><input type="checkbox" id="s-phonecal" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
+      (P && on && list.length > 1 ? '<div class="field"><label>Календарь для новых напоминаний</label><select id="s-phonecalid">' + list.map((c, i) => '<option value="' + esc(c.id) + '"' + ((S.settings.phoneCalId || list[0].id) === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' : '');
   }
   async function initNative() {
     const LN = cap('LocalNotifications'); if (!LN) return;
     try { await LN.createChannel({ id: 'tasks', name: 'Задачи и напоминания', description: 'Напоминания о задачах', importance: 5, visibility: 1, vibration: true }); } catch (e) {}
     try { const p = await LN.checkPermissions(); if (p.display !== 'granted') await LN.requestPermissions(); } catch (e) {}
     try { const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') toast('Чтобы напоминания приходили вовремя, разреши точные будильники: Ещё → Настройки', '', 8000); } catch (e) {}
+    if (cap('PhoneCalendar') && S.settings.phoneCal !== false && !localStorage.getItem('bb_cal_asked')) { localStorage.setItem('bb_cal_asked', '1'); await syncCalendar(true); }
     reschedule();
   }
   const alerted = {};
@@ -748,7 +788,7 @@
       AI.set(c); return;
     }
     const id = e.target.id; if (!id || !id.startsWith('s-')) return; const s = S.settings;
-    if (id === 's-theme') { s.theme = e.target.value; applyTheme(); } else if (id === 's-digest') s.digest = e.target.checked; else if (id === 's-dtime') s.digestTime = e.target.value || '08:30'; else if (id === 's-auto') s.autosaveVoice = e.target.checked; else if (id === 's-plan') s.planStart = e.target.value;
+    if (id === 's-theme') { s.theme = e.target.value; applyTheme(); } else if (id === 's-digest') s.digest = e.target.checked; else if (id === 's-dtime') s.digestTime = e.target.value || '08:30'; else if (id === 's-auto') s.autosaveVoice = e.target.checked; else if (id === 's-plan') s.planStart = e.target.value; else if (id === 's-phonecalid') s.phoneCalId = e.target.value; else if (id === 's-phonecal') { s.phoneCal = e.target.checked; syncCalendar(true).then(() => { if (UI.sub && UI.sub.t === 'settings') render(); }); }
     save();
   });
   function applyTheme() { document.documentElement.dataset.theme = S.settings.theme || 'auto'; }
