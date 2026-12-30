@@ -39,9 +39,9 @@
     const raw = localStorage.getItem('bb_state'); if (!raw || raw === lastRaw) return;
     try {
       const now = JSON.parse(raw); const was = JSON.parse(lastRaw || '{}');
-      ['tasks', 'notes'].forEach((k) => (now[k] || []).slice().reverse().forEach((x) => { if (!S[k].some((y) => y.id === x.id) && !(was[k] || []).some((y) => y.id === x.id)) S[k].unshift(x); }));
+      ['tasks', 'notes', 'lists'].forEach((k) => (now[k] || []).slice().reverse().forEach((x) => { if (!S[k].some((y) => y.id === x.id) && !(was[k] || []).some((y) => y.id === x.id)) S[k].unshift(x); }));
       // изменённое в другом окне берём, если здесь эту запись не трогали
-      ['tasks', 'notes'].forEach((k) => (now[k] || []).forEach((x) => {
+      ['tasks', 'notes', 'lists'].forEach((k) => (now[k] || []).forEach((x) => {
         const mine = S[k].find((y) => y.id === x.id); const old = (was[k] || []).find((y) => y.id === x.id); if (!mine || !old) return;
         const j = JSON.stringify(old); if (JSON.stringify(x) === j || JSON.stringify(mine) !== j) return;
         Object.keys(mine).forEach((f) => delete mine[f]); Object.assign(mine, x);
@@ -333,7 +333,7 @@
   }
   function viewHelp() {
     return back + '<h1>Помощь</h1><div class="card"><b>Как записать задачу</b><p class="muted">Нажми микрофон или «+» и скажи/напиши: «завтра в 10 созвон», «каждый понедельник в 9 планёрка», «в пятницу сдать отчёт, срочно».</p></div>' +
-      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «удали старые версии приложения», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Виджет с микрофоном на экран телефона добавляет Ещё → Настройки.</p></div>' +
+      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «покажи, как выглядит…», «найди фото…», «найди видео…», «открой сайт…», «составь список…», «что у меня на сегодня», «расскажи…», «удали старые версии приложения», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Виджет с микрофоном на экран телефона добавляет Ещё → Настройки.</p></div>' +
       '<div class="card"><b>Проекты</b><p class="muted">Вкладка «Проекты». Задача попадает в проект, если в поле «Метка» стоит его название. Проект с пометкой «отдельно» не показывается в «Сегодня» (для Iron Tours и других закрытых дел).</p></div>' +
       '<div class="card"><b>Таймеры и напоминания</b><p class="muted">Ещё → Таймеры. Напоминание к задаче: в карточке задачи выбери «Напомнить за».</p></div>' +
       '<div class="card"><b>Психология</b><p class="muted">Отдельный раздел с ПИН-кодом. Не попадает в сводку и ИИ-чат.</p></div>' +
@@ -518,7 +518,24 @@
   const previewChips = (p) => [p.date && '📅 ' + dayLabel(p.date) + (p.time ? ' ' + p.time : ''), p.repeat && '🔁 ' + repLabel(p.repeat), p.priority === 2 && '🔥 срочно', p.priority === 1 && '❗ важно', p.lead && '🔔 за ' + leadText(p.lead)].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('');
 
   /* ---------- выполнение голосовых команд ---------- */
-  const APP_NAMES = { телеграм: 'telegram', телеграмм: 'telegram', телегу: 'telegram', ватсап: 'whatsapp', вотсап: 'whatsapp', вацап: 'whatsapp', инстаграм: 'instagram', инсту: 'instagram', ютуб: 'youtube', хром: 'chrome', браузер: 'chrome', гугл: 'google', почту: 'gmail', карты: 'google карты', камеру: 'камера', музыку: 'музыка', галерею: 'галерея', тикток: 'tiktok', фейсбук: 'facebook', вайбер: 'viber', заметки: 'samsung notes', калькулятор: 'calculator', клод: 'claude' };
+  // названия на телефоне бывают и русские, и английские
+  const APP_NAMES = { телеграм: 'telegram', телеграмм: 'telegram', телегу: 'telegram', ватсап: 'whatsapp|wa business', вотсап: 'whatsapp', вацап: 'whatsapp', инстаграм: 'instagram', инсту: 'instagram', ютуб: 'youtube', хром: 'chrome', браузер: 'chrome|samsung internet|internet', гугл: 'google', почту: 'gmail', карты: 'google карты|maps', камеру: 'камера|camera', музыку: 'музыка|youtube music|spotify|samsung music', галерею: 'галерея|gallery|google фото|photos', фото: 'галерея|gallery|photos', тикток: 'tiktok', фейсбук: 'facebook', вайбер: 'viber', заметки: 'samsung notes|google keep|notes', калькулятор: 'calculator|калькулятор', клод: 'claude', настройки: 'настройки|settings', календарь: 'календарь|calendar', часы: 'часы|clock', контакты: 'контакты|contacts', телефон: 'телефон|phone', сообщения: 'сообщения|messages', погоду: 'погода|weather', файлы: 'мои файлы|my files|files', переводчик: 'google переводчик|translate', лайтрум: 'lightroom', чатгпт: 'chatgpt', ноушен: 'notion', эксель: 'excel', диктофон: 'диктофон|voice recorder', 'плей маркет': 'google play|play store', грэб: 'grab', граб: 'grab', гоуджек: 'gojek', спотифай: 'spotify', трейдингвью: 'tradingview' };
+  const appNames = (n) => (APP_NAMES[n] ? APP_NAMES[n].split('|') : []).concat(n);
+  const WEB = { find: (q) => 'https://www.google.com/search?q=' + encodeURIComponent(q), img: (q) => 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q), yt: (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q), site: (q) => 'https://' + q };
+  const waitAI = (messages, ms) => Promise.race([AI.ask(messages), new Promise((_, no) => setTimeout(() => no(new Error('ИИ не ответил вовремя')), ms))]);
+  async function makeList(text) {
+    const given = /[,;]|\sи\s/.test(text); let title = '', items = [];
+    if (AI.cfg().key) {
+      toast('Составляю список…', '', 26000);
+      try {
+        const a = await waitAI([{ role: 'system', content: 'Сделай чек-лист по фразе пользователя. Ответь только JSON: {"title":"короткое название","items":["пункт"]}. Если пункты перечислены (возможно, без запятых), возьми ровно их и ничего не добавляй. Если названа только тема, придумай до 12 полезных пунктов. Пиши на языке пользователя.' }, { role: 'user', content: 'Список ' + text }], 25000);
+        const m = a.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : {};
+        items = (Array.isArray(j.items) ? j.items : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 40).map((x) => x.trim().slice(0, 200)); title = String(j.title || '').trim().slice(0, 80);
+      } catch (e) { console.log('список', e); }
+    }
+    if (!items.length && given) { const m = text.match(/^(покупок|продуктов|дел|вещей)?\s*[:,-]?\s*(.+)$/i); items = Parser.items(m[2]); title = m[1] ? 'Список ' + m[1] : 'Список'; }
+    return items.length ? { title: title || 'Список', items } : null;
+  }
   const AI_CMD = 'Преврати фразу пользователя в команды телефону. Ответь только JSON-массивом без пояснений. Виды: {"type":"alarm","times":["HH:MM"],"date":"YYYY-MM-DD" или null,"days":[0-6] или null} (все времена перечисли, 0 = воскресенье), {"type":"timer","seconds":число}, {"type":"note","text":"..."}, {"type":"task","title":"...","date":"YYYY-MM-DD" или null,"time":"HH:MM" или null,"lead":минут заранее,"notes":"..."}. Ничего не выдумывай. Непонятное запиши как task.';
   const okDate = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null); const okTime = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : null);
   function cleanAI(ans) {
@@ -534,6 +551,7 @@
   }
   async function understand(text) {
     const local = Parser.commands(text); const words = (text.match(/будильник|разбуд|таймер|заметк|напомни|задач/gi) || []).length;
+    if (local.some((c) => ['web', 'list', 'listadd', 'answer', 'agenda', 'app', 'route'].includes(c.type))) return local;
     if (!AI.cfg().key || !(local.some((c) => c.type === 'ask') || words > local.length)) return local;
     toast('Разбираю команду…', '', 13000);
     try {
@@ -551,7 +569,7 @@
     const addT = (p) => { const t = newTask(p); addTask(t); undo.push(() => { S.tasks = S.tasks.filter((x) => x.id !== t.id); }); return t; };
     const when = (t) => [t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat), t.lead && 'напомнить за ' + leadText(t.lead)].filter(Boolean).join(' · ') || 'без срока';
     const phone = async (f) => { if (!PA) throw new Error('Это работает в приложении на телефоне, начиная с версии 27'); return f(); };
-    let one = null; const alarms = []; const rings = []; const del = [];
+    let one = null; const alarms = []; const rings = []; const del = []; const opened = [];
     for (const c of cmds) {
       if (c.type === 'task') { const t = addT(c.p); one = t; out.push(['✅', 'Задача: ' + t.title, when(t)]); }
       else if (c.type === 'note') { const n = { id: uid('n'), title: c.text.length > 60 ? c.text.slice(0, 57) + '…' : c.text, body: c.text, pinned: false, updated: Date.now() }; S.notes.unshift(n); save(); undo.push(() => { S.notes = S.notes.filter((x) => x.id !== n.id); }); out.push(['📝', 'Заметка записана', c.text]); }
@@ -563,13 +581,32 @@
       });
       else if (c.type === 'uninstall') {
         try {
-          const nm = (c.name || '').toLowerCase(); const r = await phone(() => { if (!PA.findApps) throw new Error('Удаление работает, начиная с версии 28'); return PA.findApps(c.old ? { old: true } : { names: [APP_NAMES[nm], nm].filter(Boolean) }); });
+          const nm = (c.name || '').toLowerCase(); const r = await phone(() => { if (!PA.findApps) throw new Error('Удаление работает, начиная с версии 28'); return PA.findApps(c.old ? { old: true } : { names: appNames(nm) }); });
           if (!r.apps.length) out.push(['🗑️', c.old ? 'Старых версий на телефоне нет' : 'Не нашёл приложение «' + c.name + '»', '']);
           r.apps.forEach((a) => { del.push(a); out.push(['🗑️', 'Удалить «' + a.label + '»' + (c.old ? ' (старая версия)' : '') + '?', 'Всё, что записано в этом приложении, удалится вместе с ним', a.pkg]); });
         } catch (e) { out.push(['⚠️', 'Удаление не получилось', String(e.message || e)]); }
       }
       else if (c.type === 'ask') out.push(['❓', c.text, '']);
-      else last = c.type === 'timer' ? last : c;
+      else if (c.type === 'list') {
+        const l = await makeList(c.text);
+        if (l) { const n = { id: uid('l'), kind: 'plan', icon: '✅', title: l.title, created: Date.now(), groups: [{ id: uid('g'), title: 'Пункты', items: l.items.map((x) => ({ id: uid('i'), text: x, done: false, note: '' })) }] }; S.lists.push(n); save(); undo.push(() => { S.lists = S.lists.filter((x) => x.id !== n.id); }); out.push(['📋', l.title, 'Лежит в приложении: Ещё → Чек-листы', null, l.items.map((x) => '• ' + esc(x)).join('<br>')]); }
+        else out.push(['⚠️', 'Список не получился', AI.cfg().key ? 'ИИ не ответил. Перечисли пункты через «и», например: «составь список покупок молоко и хлеб и сыр»' : 'Чтобы придумать список по теме, нужен ИИ: Ещё → Настройки']);
+      }
+      else if (c.type === 'listadd') {
+        const st = c.name.toLowerCase().slice(0, 5); let l = S.lists.filter((x) => x.kind === 'plan' && x.title.toLowerCase().includes(st)).pop();
+        if (!l) { l = { id: uid('l'), kind: 'plan', icon: '✅', title: 'Список ' + c.name, created: Date.now(), groups: [{ id: uid('g'), title: 'Пункты', items: [] }] }; S.lists.push(l); }
+        const add = c.items.map((x) => ({ id: uid('i'), text: x, done: false, note: '' })); l.groups[0].items.push(...add); save();
+        undo.push(() => { l.groups[0].items = l.groups[0].items.filter((x) => !add.includes(x)); }); out.push(['📋', 'Добавил в «' + l.title + '»', c.items.join(', ')]);
+      }
+      else if (c.type === 'agenda') {
+        const d = c.day == null ? null : ymd(addDays(new Date(), c.day)); const ts = S.tasks.filter((t) => !t.done && (d == null ? true : t.date === d || c.day === 0 && isOver(t))).sort(byDue);
+        out.push(['🗓️', (d == null ? 'Открытых задач: ' : c.day ? 'На завтра: ' : 'На сегодня: ') + ts.length, '', null, ts.slice(0, 15).map((t) => '• ' + esc(t.title) + (t.date ? ' <span class="muted">' + esc(dayLabel(t.date) + (t.time ? ' ' + t.time : '')) + '</span>' : '')).join('<br>') + (ts.length > 15 ? '<br>…и ещё ' + (ts.length - 15) : '')]);
+      }
+      else if (c.type === 'answer') {
+        let a = ''; if (AI.cfg().key) { toast('Думаю…', '', 26000); try { a = await waitAI([{ role: 'system', content: 'Ты голосовой помощник. Отвечай на языке вопроса, коротко: до 5 предложений. Интернета у тебя нет. Если ответ зависит от свежих данных или ты не уверен, так и скажи.' }, { role: 'user', content: c.q }], 25000); } catch (e) { console.log('ответ', e); } }
+        if (a) out.push(['💬', c.q, '', null, md(a)]); else { if (last) opened.push(last); last = { type: 'web', kind: 'find', q: c.q }; }
+      }
+      else if (c.type !== 'timer') { if (last) opened.push(last); last = c; }
     }
     const step = async (icon, title, sub, f) => { try { await phone(f); out.push([icon, title, sub]); } catch (e) { out.push(['⚠️', title + ': не получилось', String(e.message || e)]); } };
     if (alarms.length) await step('⏰', alarms.length > 1 ? 'Будильники отправлены в «Часы»: ' + alarms.length : 'Будильник отправлен в «Часы»', rings.join(', '), () => PA.setAlarms({ alarms }));
@@ -577,20 +614,22 @@
     if (last) {
       if (last.type === 'showalarms') await step('⏰', 'Открыл будильники', 'Удалить их может только сам телефон, сделай это в «Часах»', () => PA.showAlarms());
       if (last.type === 'route') await step('🗺️', 'Открыл карту', last.to, () => PA.route({ to: last.to }));
-      if (last.type === 'search') await step('🔎', 'Ищу в интернете', last.q, () => PA.search({ q: last.q }));
+      if (last.type === 'web') await step({ find: '🔎', img: '🖼️', yt: '▶️', site: '🌐' }[last.kind], { find: 'Ищу в интернете', img: 'Открыл картинки', yt: 'Открыл YouTube', site: 'Открыл сайт' }[last.kind], last.q, () => PA.openUrl({ url: WEB[last.kind](last.q) }));
       if (last.type === 'app') {
-        const nm = last.name.toLowerCase(); let r = null; try { r = await phone(() => PA.openApp({ names: [APP_NAMES[nm], nm].filter(Boolean) })); } catch (e) {}
-        if (r && r.found) out.push(['📱', 'Открыл приложение', r.label]); else { const t = addT(parse(last.text)); out.push(['✅', 'Задача: ' + t.title, 'Приложения с таким названием не нашёл, записал как задачу']); }
+        const nm = last.name.toLowerCase(); let r = null; try { r = await phone(() => PA.openApp({ names: appNames(nm) })); } catch (e) {}
+        if (r && r.found) out.push(['📱', 'Открыл приложение', r.label]); else if (/^(?:открой|запусти)/i.test(last.text)) await step('🔎', 'Приложения «' + last.name + '» не нашёл, ищу в интернете', '', () => PA.openUrl({ url: WEB.find(last.name) }));
+        else { const t = addT(parse(last.text)); out.push(['✅', 'Задача: ' + t.title, 'Приложения с таким названием не нашёл, записал как задачу']); }
       }
     }
+    opened.forEach((c) => out.push(['↗️', 'Не открыл: ' + (c.q || c.name || c.to || 'будильники'), 'За один раз открывается только одно']));
     render(); const tt0 = $('.toast.own'); if (tt0) tt0.remove();
-    if (OV && last && out.length === 1 && ['📱', '🗺️', '🔎'].includes(out[0][0]) || OV && last && last.type === 'showalarms' && out.length === 1 && out[0][0] === '⏰') return; // уже открылось другое приложение
+    if (OV && last && out.length === 1 && ['📱', '🗺️', '🔎', '🖼️', '▶️', '🌐'].includes(out[0][0]) || OV && last && last.type === 'showalarms' && out.length === 1 && out[0][0] === '⏰') return; // уже открылось другое приложение
     if (out.length === 1 && one) {
       const tt = toast('Добавлено: <b>' + esc(one.title) + '</b><br><small>' + esc(when(one)) + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
       $('[data-undo]', tt).onclick = () => { undo.forEach((f) => f()); save(); render(); tt.remove(); };
       $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(one.id); }; return;
     }
-    sheet('<h3>' + (del.length ? 'Проверь' : 'Готово') + '</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + (o[3] ? '<button class="btn" style="margin-top:8px" data-del="' + esc(o[3]) + '">Удалить</button>' : '') + '</div></div>').join('') +
+    sheet('<h3>' + (del.length ? 'Проверь' : 'Готово') + '</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + (o[4] ? '<div style="margin-top:6px;white-space:pre-line">' + o[4] + '</div>' : '') + (o[3] ? '<button class="btn" style="margin-top:8px" data-del="' + esc(o[3]) + '">Удалить</button>' : '') + '</div></div>').join('') +
       '<div class="btns" style="flex-wrap:wrap">' + (undo.length ? '<button class="btn ghost" id="vc-undo">Отменить записи</button>' : '') + (alarms.length ? '<button class="btn ghost" id="vc-al">Проверить будильники</button>' : '') + '<button class="btn" id="vc-more">Ещё команда</button></div>', (e) => {
       e.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
         let r = null; try { r = await PA.uninstall({ pkg: b.dataset.del }); } catch (x) {}
@@ -604,14 +643,14 @@
   function quickCapture() {
     if ($('.cap')) return;
     const el = document.createElement('div'); el.className = 'cap';
-    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу или команду</div><div class="muted" id="caphint">Например: «поставь будильники завтра с 7 до 7:30 каждые 10 минут», «запиши заметку…», «завтра в 15 позвонить»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
+    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу или команду</div><div class="muted" id="caphint">Например: «поставь будильники завтра с 7 до 7:30 каждые 10 минут», «запиши заметку…», «найди…», «покажи, как выглядит…»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
     document.body.appendChild(el);
     let closed = false;
     const close = () => { if (closed) return; closed = true; Voice.stop(); el.remove(); };
     pushLayer(() => { close(); });
     $('#capcancel', el).onclick = closeTop;
     $('#capstop', el).onclick = () => Voice.stop();
-    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = /будильник|разбуд|таймер|заметк/i.test(t) ? '' : previewChips(parse(t)); }, (text, err) => {
+    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = Parser.commands(t).some((c) => c.type !== 'task') ? '' : previewChips(parse(t)); }, (text, err) => {
       if (closed) return; $('#capmic', el).classList.remove('live');
       if (err || !text.trim()) { $('#capsay', el).textContent = err || 'Ничего не услышал. Нажми и скажи ещё раз.'; $('#capstop', el).textContent = 'Ещё раз'; $('#capstop', el).onclick = () => { closeTop(); setTimeout(quickCapture, 250); }; return; }
       closeTop(); setTimeout(() => runVoice(text), 250); // история браузера должна успеть закрыть окно записи
