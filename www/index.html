@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#F3F8F6">
+<meta name="theme-color" content="#FFFFFF">
 <title>Помощник</title>
 </head>
 <body>
@@ -20,7 +20,7 @@
 /* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
 (function () {
   var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
-  var BUNDLED_V = 1;
+  var BUNDLED_V = 32;
   var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
   var ls = window.localStorage;
   function inject(files) {
@@ -34,9 +34,43 @@
   if (ls.getItem('bb_ota_try') === '1') { ls.removeItem('bb_ota'); ls.removeItem('bb_ota_try'); ota = null; }
   window.__bbReady = function () { ls.removeItem('bb_ota_try'); };
   var cur = BUNDLED_V;
-  var start = ota && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
+  var start = ota && ota.v > BUNDLED_V && ota.files && ORDER.every(function (f) { return typeof ota.files[f] === 'string'; })
     ? (ls.setItem('bb_ota_try', '1'), cur = ota.v, Promise.resolve(ota.files)) : getLocal();
-  start.then(inject).then(function () {
+  window.__bbV = cur;
+  /* Личные данные, вложенные только в APK (personal.json, в репозитории его нет): добавляются один раз, ничего не заменяя */
+  function addPersonal(reload) {
+    return fetch('personal.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      if (d.ai && ls.getItem('bb_personal_ai') !== d.ai.id) {
+        var a = null; try { a = JSON.parse(ls.getItem('bb_ai')); } catch (e) {}
+        if (!a || !a.key || a.preset === 'server') ls.setItem('bb_ai', JSON.stringify(d.ai.cfg)); // свой ключ пользователя не трогаем
+        ls.setItem('bb_personal_ai', d.ai.id);
+      }
+      var seen = (ls.getItem('bb_personal') || '').split(',');
+      var fresh = [d].concat(d.more || []).filter(function (b) { return b.key && seen.indexOf(b.key) < 0; });
+      var s = JSON.parse(ls.getItem('bb_state')); if (!fresh.length || !s) return;
+      fresh.forEach(function (b) {
+        ['projects', 'tasks', 'notes', 'books', 'lists', 'bots'].forEach(function (k) {
+          if (!Array.isArray(b[k])) return; s[k] = s[k] || [];
+          b[k].forEach(function (x) {
+            if (!s[k].some(function (y) { return y.id === x.id || (k === 'projects' && y.name === x.name); })) s[k].push(x);
+          });
+        });
+        // правки к тому, что пришло раньше: только если человек сам это поле не менял
+        Object.keys(b.update || {}).forEach(function (k) {
+          b.update[k].forEach(function (u) {
+            var x = (s[k] || []).filter(function (y) { return y.id === u.id; })[0]; if (!x) return;
+            Object.keys(u.set).forEach(function (f) { if (x[f] === u.was[f]) x[f] = u.set[f]; });
+          });
+        });
+        seen.push(b.key);
+      });
+      ls.setItem('bb_state', JSON.stringify(s)); ls.setItem('bb_personal', seen.filter(Boolean).join(',')); if (reload) location.reload();
+    }).catch(function () {});
+  }
+  var first = !ls.getItem('bb_state'); // при первом запуске данные появляются только после app.js
+  start.then(function (files) { return first ? files : addPersonal(false).then(function () { return files; }); }).then(inject).then(function () {
+    if (first) addPersonal(true);
     var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 8000);
     fetch(BASE + 'bundle.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.json(); }).then(function (b) {
       if (!b || !b.v || b.v <= cur || !b.files) return;

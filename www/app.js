@@ -26,10 +26,31 @@
       delete S.bikes; delete S.asks; delete S.reports;
       S.migrations.life2 = true;
     }
+    if (!S.migrations.white1) { // v23: белый фон по умолчанию, тёмную тему можно вернуть в настройках
+      if (S.settings && S.settings.theme === 'auto') S.settings.theme = 'light';
+      S.migrations.white1 = true;
+    }
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
-  let saveT = null;
-  function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
+  let saveT = null; let busy = 0; let OV = false; // OV: окно записи поверх экрана телефона
+  let lastRaw = localStorage.getItem('bb_state');
+  // окно поверх экрана и само приложение это две страницы с общими данными: забираем то, что добавила другая
+  function mergeOutside() {
+    const raw = localStorage.getItem('bb_state'); if (!raw || raw === lastRaw) return;
+    try {
+      const now = JSON.parse(raw); const was = JSON.parse(lastRaw || '{}');
+      ['tasks', 'notes', 'lists'].forEach((k) => (now[k] || []).slice().reverse().forEach((x) => { if (!S[k].some((y) => y.id === x.id) && !(was[k] || []).some((y) => y.id === x.id)) S[k].unshift(x); }));
+      // изменённое в другом окне берём, если здесь эту запись не трогали
+      ['tasks', 'notes', 'lists'].forEach((k) => (now[k] || []).forEach((x) => {
+        const mine = S[k].find((y) => y.id === x.id); const old = (was[k] || []).find((y) => y.id === x.id); if (!mine || !old) return;
+        const j = JSON.stringify(old); if (JSON.stringify(x) === j || JSON.stringify(mine) !== j) return;
+        Object.keys(mine).forEach((f) => delete mine[f]); Object.assign(mine, x);
+      }));
+      (now.log || []).forEach((x) => { if (!S.log.some((y) => y.id === x.id && y.ts === x.ts)) S.log.push(x); });
+    } catch (e) { console.log('merge', e); }
+    lastRaw = raw;
+  }
+  function save() { mergeOutside(); lastRaw = JSON.stringify(S); localStorage.setItem('bb_state', lastRaw); clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; busy++; reschedule().finally(() => busy--); }, OV ? 50 : 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
 
   const IC = {
@@ -79,7 +100,7 @@
 
   /* ---------- задачи ---------- */
   function newTask(p, over) {
-    return Object.assign({ id: uid('t'), title: p.title, notes: '', date: p.date || null, time: p.time || null, repeat: p.repeat || null, priority: p.priority || 0, done: false, tag: '', lead: p.lead || 0, created: Date.now() }, over || {});
+    return Object.assign({ id: uid('t'), title: p.title, notes: p.notes || '', date: p.date || null, time: p.time || null, repeat: p.repeat || null, priority: p.priority || 0, done: false, tag: '', lead: p.lead || 0, created: Date.now() }, over || {});
   }
   function addTask(t) { S.tasks.unshift(t); save(); }
   function toggle(id) {
@@ -123,6 +144,7 @@
   function pushLayer(close) { history.pushState({ l: layers.length + 1 }, ''); layers.push(close); }
   let ignorePop = 0;
   window.addEventListener('popstate', () => { if (ignorePop > 0) { ignorePop--; return; } const c = layers.pop(); if (c) c(); });
+  const closeAll = () => { const n = layers.length; if (!n) return; while (layers.length) layers.pop()(); ignorePop++; history.go(-n); };
   const closeTop = () => { const c = layers.pop(); if (!c) return; c(); ignorePop++; history.back(); };
 
   /* ---------- экраны ---------- */
@@ -311,6 +333,7 @@
   }
   function viewHelp() {
     return back + '<h1>Помощь</h1><div class="card"><b>Как записать задачу</b><p class="muted">Нажми микрофон или «+» и скажи/напиши: «завтра в 10 созвон», «каждый понедельник в 9 планёрка», «в пятницу сдать отчёт, срочно».</p></div>' +
+      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «покажи, как выглядит…», «найди фото…», «найди видео…», «открой сайт…», «составь список…», «что у меня на сегодня», «расскажи…», «удали старые версии приложения», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Виджет с микрофоном на экран телефона добавляет Ещё → Настройки.</p></div>' +
       '<div class="card"><b>Проекты</b><p class="muted">Вкладка «Проекты». Задача попадает в проект, если в поле «Метка» стоит его название. Проект с пометкой «отдельно» не показывается в «Сегодня» (для Iron Tours и других закрытых дел).</p></div>' +
       '<div class="card"><b>Таймеры и напоминания</b><p class="muted">Ещё → Таймеры. Напоминание к задаче: в карточке задачи выбери «Напомнить за».</p></div>' +
       '<div class="card"><b>Психология</b><p class="muted">Отдельный раздел с ПИН-кодом. Не попадает в сводку и ИИ-чат.</p></div>' +
@@ -332,10 +355,11 @@
 
   /* ---------- ИИ: любой OpenAI-совместимый сервис, ключ только на телефоне ---------- */
   const PRESETS = {
-    nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
-    groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+    nvidia: { name: 'NVIDIA (build.nvidia.com)', base: 'https://integrate.api.nvidia.com/v1', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
+    groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b' },
     gemini: { name: 'Google Gemini (AI Studio)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
-    openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+    openrouter: { name: 'OpenRouter (модели :free)', base: 'https://openrouter.ai/api/v1', model: 'nvidia/nemotron-3.5-lightning:free' },
+    server: { name: 'Мой сервер', base: '', model: 'auto' },
     custom: { name: 'Другой (свой адрес)', base: '', model: '' },
   };
   const AI = {
@@ -359,7 +383,7 @@
         body = { model: c.model, messages, temperature: 0.4, max_tokens: 1200 };
       }
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
-      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(url, { method: 'POST', signal: ctl.signal, headers, body: JSON.stringify(body) }); } catch (e) { throw new Error(e.name === 'AbortError' ? 'Нет ответа за 60 секунд' : c.preset === 'server' ? 'Нет связи с сервером. Включи Tailscale на телефоне и проверь, что компьютер-сервер работает.' : 'Нет связи с сервисом. Проверь интернет и адрес API.'); } finally { clearTimeout(to); }
       let j = null; try { j = typeof r.json === 'function' ? await r.json() : r.data; } catch (e) {}
       if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) {} }
       const jj = Array.isArray(j) ? j[0] : j;
@@ -398,7 +422,7 @@
     let h = '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>ИИ-помощник</h1>';
     if (!c.key) return h + '<p class="sub">Ключ ещё не вставлен. Бесплатный ключ берётся на сайте провайдера, инструкция в чате проекта.</p><button class="btn" style="width:100%" data-act="sub" data-sub="settings">Открыть настройки ИИ</button>';
     h += '<p class="sub">' + esc(PRESETS[c.preset] ? PRESETS[c.preset].name : 'Свой сервис') + ' · ' + esc(c.model) + '</p><div id="aichat">' + AI.hist.map(msgHTML).join('') + '</div>';
-    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи и парк</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx !== false ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
+    h += '<div class="card row"><div class="grow"><b>Передавать мои задачи</b><div class="muted">Сводка уйдёт провайдеру ИИ вместе с вопросом</div></div><input type="checkbox" id="ai-ctx" ' + (UI.aiCtx !== false ? 'checked' : '') + ' style="width:22px;height:22px"></div>';
     h += '<div class="meta" style="margin:0 0 10px">' + ['Распланируй мой день', 'Что главное сегодня?', 'Составь план на неделю', 'Разбей задачу на шаги'].map((q) => '<button class="chip" data-act="aiquick" data-t="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>';
     h += '<div class="addbox" style="margin-bottom:12px"><textarea id="ai-q" rows="3" placeholder="Напиши или нажми микрофон и скажи вопрос"></textarea><button class="mic" id="ai-mic" data-act="aimic">' + IC.mic + '</button></div><div class="btns"><button class="btn ghost" data-act="aiclear">Очистить</button><button class="btn" id="ai-send" data-act="aisend">Спросить</button></div>';
     return h;
@@ -418,8 +442,10 @@
     return '<button class="back" data-act="back">' + IC.back + ' Назад</button><h1>Настройки</h1>' +
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
+      viewPhoneCal() +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="pinwidget">Добавить виджет на экран телефона</button><button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="pinvoice">Добавить только значок микрофона</button>' +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
-      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { if (window.__bbV) return 'v' + window.__bbV; try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
       viewAISettings() + '<button class="btn danger" style="width:100%;margin-top:18px" data-act="resetall">Стереть все данные и начать заново</button>';
   }
@@ -486,30 +512,148 @@
 
   function toast(html, actions, ms) {
     const old = $('.toast'); if (old) old.remove();
-    const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = '<span>' + html + '</span>' + (actions || '');
+    const el = document.createElement('div'); el.className = 'toast own'; el.innerHTML = '<span>' + html + '</span>' + (actions || '');
     document.body.appendChild(el); setTimeout(() => el.remove(), ms || 6000); return el;
   }
   const previewChips = (p) => [p.date && '📅 ' + dayLabel(p.date) + (p.time ? ' ' + p.time : ''), p.repeat && '🔁 ' + repLabel(p.repeat), p.priority === 2 && '🔥 срочно', p.priority === 1 && '❗ важно', p.lead && '🔔 за ' + leadText(p.lead)].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('');
 
+  /* ---------- выполнение голосовых команд ---------- */
+  // названия на телефоне бывают и русские, и английские
+  const APP_NAMES = { телеграм: 'telegram', телеграмм: 'telegram', телегу: 'telegram', ватсап: 'whatsapp|wa business', вотсап: 'whatsapp', вацап: 'whatsapp', инстаграм: 'instagram', инсту: 'instagram', ютуб: 'youtube', хром: 'chrome', браузер: 'chrome|samsung internet|internet', гугл: 'google', почту: 'gmail', карты: 'google карты|maps', камеру: 'камера|camera', музыку: 'музыка|youtube music|spotify|samsung music', галерею: 'галерея|gallery|google фото|photos', фото: 'галерея|gallery|photos', тикток: 'tiktok', фейсбук: 'facebook', вайбер: 'viber', заметки: 'samsung notes|google keep|notes', калькулятор: 'calculator|калькулятор', клод: 'claude', настройки: 'настройки|settings', календарь: 'календарь|calendar', часы: 'часы|clock', контакты: 'контакты|contacts', телефон: 'телефон|phone', сообщения: 'сообщения|messages', погоду: 'погода|weather', файлы: 'мои файлы|my files|files', переводчик: 'google переводчик|translate', лайтрум: 'lightroom', чатгпт: 'chatgpt', ноушен: 'notion', эксель: 'excel', диктофон: 'диктофон|voice recorder', 'плей маркет': 'google play|play store', грэб: 'grab', граб: 'grab', гоуджек: 'gojek', спотифай: 'spotify', трейдингвью: 'tradingview' };
+  const appNames = (n) => (APP_NAMES[n] ? APP_NAMES[n].split('|') : []).concat(n);
+  const WEB = { find: (q) => 'https://www.google.com/search?q=' + encodeURIComponent(q), img: (q) => 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q), yt: (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q), site: (q) => 'https://' + q };
+  const waitAI = (messages, ms) => Promise.race([AI.ask(messages), new Promise((_, no) => setTimeout(() => no(new Error('ИИ не ответил вовремя')), ms))]);
+  async function makeList(text) {
+    const given = /[,;]|\sи\s/.test(text); let title = '', items = [];
+    if (AI.cfg().key) {
+      toast('Составляю список…', '', 26000);
+      try {
+        const a = await waitAI([{ role: 'system', content: 'Сделай чек-лист по фразе пользователя. Ответь только JSON: {"title":"короткое название","items":["пункт"]}. Если пункты перечислены (возможно, без запятых), возьми ровно их и ничего не добавляй. Если названа только тема, придумай до 12 полезных пунктов. Пиши на языке пользователя.' }, { role: 'user', content: 'Список ' + text }], 25000);
+        const m = a.match(/\{[\s\S]*\}/); const j = m ? JSON.parse(m[0]) : {};
+        items = (Array.isArray(j.items) ? j.items : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 40).map((x) => x.trim().slice(0, 200)); title = String(j.title || '').trim().slice(0, 80);
+      } catch (e) { console.log('список', e); }
+    }
+    if (!items.length && given) { const m = text.match(/^(покупок|продуктов|дел|вещей)?\s*[:,-]?\s*(.+)$/i); items = Parser.items(m[2]); title = m[1] ? 'Список ' + m[1] : 'Список'; }
+    return items.length ? { title: title || 'Список', items } : null;
+  }
+  const AI_CMD = 'Преврати фразу пользователя в команды телефону. Ответь только JSON-массивом без пояснений. Виды: {"type":"alarm","times":["HH:MM"],"date":"YYYY-MM-DD" или null,"days":[0-6] или null} (все времена перечисли, 0 = воскресенье), {"type":"timer","seconds":число}, {"type":"note","text":"..."}, {"type":"task","title":"...","date":"YYYY-MM-DD" или null,"time":"HH:MM" или null,"lead":минут заранее,"notes":"..."}. Ничего не выдумывай. Непонятное запиши как task.';
+  const okDate = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null); const okTime = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : null);
+  function cleanAI(ans) {
+    const m = ans.match(/\[[\s\S]*\]/); if (!m) return []; const arr = JSON.parse(m[0]); if (!Array.isArray(arr)) return [];
+    return arr.slice(0, 10).map((a) => {
+      if (!a) return null;
+      if (a.type === 'alarm') { const times = (Array.isArray(a.times) ? a.times : []).filter(okTime).slice(0, 20); return times.length ? { type: 'alarm', times, date: okDate(a.date), days: Array.isArray(a.days) && a.days.length ? a.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : null } : null; }
+      if (a.type === 'timer') return a.seconds > 0 && a.seconds <= 86400 ? { type: 'timer', seconds: Math.round(a.seconds) } : null;
+      if (a.type === 'note') return a.text ? { type: 'note', text: String(a.text).slice(0, 4000) } : null;
+      if (a.type === 'task' && a.title) return { type: 'task', p: { title: String(a.title).slice(0, 200), date: okDate(a.date), time: okTime(a.time), lead: a.lead > 0 ? Math.round(+a.lead) : 0, notes: String(a.notes || '').slice(0, 400), repeat: null, priority: 0 } };
+      return null;
+    }).filter(Boolean);
+  }
+  async function understand(text) {
+    const local = Parser.commands(text); const words = (text.match(/будильник|разбуд|таймер|заметк|напомни|задач/gi) || []).length;
+    if (local.some((c) => ['web', 'list', 'listadd', 'answer', 'agenda', 'app', 'route'].includes(c.type))) return local;
+    if (!AI.cfg().key || !(local.some((c) => c.type === 'ask') || words > local.length)) return local;
+    toast('Разбираю команду…', '', 13000);
+    try {
+      const now = new Date(); const ans = await Promise.race([AI.ask([{ role: 'system', content: AI_CMD + ' Сейчас ' + todayStr() + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ', ' + now.toLocaleDateString('ru-RU', { weekday: 'long' }) + '.' }, { role: 'user', content: text }]), new Promise((_, no) => setTimeout(() => no(new Error('долго')), 12000))]);
+      const got = cleanAI(ans); if (got.length) return got;
+    } catch (e) { console.log('команда', e); }
+    return local;
+  }
+  // «Часы» ставят разовый будильник только на ближайшее такое время, поэтому дальние даты записываем напоминанием
+  function nextRing(time) { const n = new Date(); const [h, m] = time.split(':').map(Number); return ymd(h * 60 + m > n.getHours() * 60 + n.getMinutes() ? n : addDays(n, 1)); }
+  async function runVoice(text) { busy++; try { await doVoice(text); } finally { busy--; } }
+  async function doVoice(text) {
+    const cmds = await understand(text); const PA = cap('PhoneActions'); const out = []; const undo = []; let last = null;
+    if (cmds.length === 1 && cmds[0].type === 'task' && !S.settings.autosaveVoice) { const w = $('.toast'); if (w) w.remove(); openAdd(text); return; }
+    const addT = (p) => { const t = newTask(p); addTask(t); undo.push(() => { S.tasks = S.tasks.filter((x) => x.id !== t.id); }); return t; };
+    const when = (t) => [t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat), t.lead && 'напомнить за ' + leadText(t.lead)].filter(Boolean).join(' · ') || 'без срока';
+    const phone = async (f) => { if (!PA) throw new Error('Это работает в приложении на телефоне, начиная с версии 27'); return f(); };
+    let one = null; const alarms = []; const rings = []; const del = []; const opened = [];
+    for (const c of cmds) {
+      if (c.type === 'task') { const t = addT(c.p); one = t; out.push(['✅', 'Задача: ' + t.title, when(t)]); }
+      else if (c.type === 'note') { const n = { id: uid('n'), title: c.text.length > 60 ? c.text.slice(0, 57) + '…' : c.text, body: c.text, pinned: false, updated: Date.now() }; S.notes.unshift(n); save(); undo.push(() => { S.notes = S.notes.filter((x) => x.id !== n.id); }); out.push(['📝', 'Заметка записана', c.text]); }
+      else if (c.type === 'alarm') c.times.forEach((x) => {
+        const [h, m] = x.split(':').map(Number);
+        if (c.days && c.days.length) { alarms.push({ h, m, days: c.days }); rings.push(x + ' (' + repText({ unit: 'week', every: 1, days: c.days }) + ')'); }
+        else if (!c.date || c.date === nextRing(x) || c.date === todayStr() && x <= pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())) { alarms.push({ h, m }); rings.push(dayLabel(nextRing(x)).toLowerCase() + ' ' + x); }
+        else { addT({ title: 'Будильник ' + x, date: c.date, time: x }); out.push(['🔔', 'Напоминание: ' + dayLabel(c.date) + ' ' + x, 'Телефон не умеет ставить разовый будильник на такую дату, поэтому это напоминание, а не будильник']); }
+      });
+      else if (c.type === 'uninstall') {
+        try {
+          const nm = (c.name || '').toLowerCase(); const r = await phone(() => { if (!PA.findApps) throw new Error('Удаление работает, начиная с версии 28'); return PA.findApps(c.old ? { old: true } : { names: appNames(nm) }); });
+          if (!r.apps.length) out.push(['🗑️', c.old ? 'Старых версий на телефоне нет' : 'Не нашёл приложение «' + c.name + '»', '']);
+          r.apps.forEach((a) => { del.push(a); out.push(['🗑️', 'Удалить «' + a.label + '»' + (c.old ? ' (старая версия)' : '') + '?', 'Всё, что записано в этом приложении, удалится вместе с ним', a.pkg]); });
+        } catch (e) { out.push(['⚠️', 'Удаление не получилось', String(e.message || e)]); }
+      }
+      else if (c.type === 'ask') out.push(['❓', c.text, '']);
+      else if (c.type === 'list') {
+        const l = await makeList(c.text);
+        if (l) { const n = { id: uid('l'), kind: 'plan', icon: '✅', title: l.title, created: Date.now(), groups: [{ id: uid('g'), title: 'Пункты', items: l.items.map((x) => ({ id: uid('i'), text: x, done: false, note: '' })) }] }; S.lists.push(n); save(); undo.push(() => { S.lists = S.lists.filter((x) => x.id !== n.id); }); out.push(['📋', l.title, 'Лежит в приложении: Ещё → Чек-листы', null, l.items.map((x) => '• ' + esc(x)).join('<br>')]); }
+        else out.push(['⚠️', 'Список не получился', AI.cfg().key ? 'ИИ не ответил. Перечисли пункты через «и», например: «составь список покупок молоко и хлеб и сыр»' : 'Чтобы придумать список по теме, нужен ИИ: Ещё → Настройки']);
+      }
+      else if (c.type === 'listadd') {
+        const st = c.name.toLowerCase().slice(0, 5); let l = S.lists.filter((x) => x.kind === 'plan' && x.title.toLowerCase().includes(st)).pop();
+        if (!l) { l = { id: uid('l'), kind: 'plan', icon: '✅', title: 'Список ' + c.name, created: Date.now(), groups: [{ id: uid('g'), title: 'Пункты', items: [] }] }; S.lists.push(l); }
+        const add = c.items.map((x) => ({ id: uid('i'), text: x, done: false, note: '' })); l.groups[0].items.push(...add); save();
+        undo.push(() => { l.groups[0].items = l.groups[0].items.filter((x) => !add.includes(x)); }); out.push(['📋', 'Добавил в «' + l.title + '»', c.items.join(', ')]);
+      }
+      else if (c.type === 'agenda') {
+        const d = c.day == null ? null : ymd(addDays(new Date(), c.day)); const ts = S.tasks.filter((t) => !t.done && (d == null ? true : t.date === d || c.day === 0 && isOver(t))).sort(byDue);
+        out.push(['🗓️', (d == null ? 'Открытых задач: ' : c.day ? 'На завтра: ' : 'На сегодня: ') + ts.length, '', null, ts.slice(0, 15).map((t) => '• ' + esc(t.title) + (t.date ? ' <span class="muted">' + esc(dayLabel(t.date) + (t.time ? ' ' + t.time : '')) + '</span>' : '')).join('<br>') + (ts.length > 15 ? '<br>…и ещё ' + (ts.length - 15) : '')]);
+      }
+      else if (c.type === 'answer') {
+        let a = ''; if (AI.cfg().key) { toast('Думаю…', '', 26000); try { a = await waitAI([{ role: 'system', content: 'Ты голосовой помощник. Отвечай на языке вопроса, коротко: до 5 предложений. Интернета у тебя нет. Если ответ зависит от свежих данных или ты не уверен, так и скажи.' }, { role: 'user', content: c.q }], 25000); } catch (e) { console.log('ответ', e); } }
+        if (a) out.push(['💬', c.q, '', null, md(a)]); else { if (last) opened.push(last); last = { type: 'web', kind: 'find', q: c.q }; }
+      }
+      else if (c.type !== 'timer') { if (last) opened.push(last); last = c; }
+    }
+    const step = async (icon, title, sub, f) => { try { await phone(f); out.push([icon, title, sub]); } catch (e) { out.push(['⚠️', title + ': не получилось', String(e.message || e)]); } };
+    if (alarms.length) await step('⏰', alarms.length > 1 ? 'Будильники отправлены в «Часы»: ' + alarms.length : 'Будильник отправлен в «Часы»', rings.join(', '), () => PA.setAlarms({ alarms }));
+    for (const c of cmds) if (c.type === 'timer') await step('⏱️', 'Таймер отправлен в «Часы»', (c.seconds >= 60 ? Math.floor(c.seconds / 60) + ' мин ' : '') + (c.seconds % 60 ? c.seconds % 60 + ' сек' : ''), () => PA.setTimer({ seconds: c.seconds }));
+    if (last) {
+      if (last.type === 'showalarms') await step('⏰', 'Открыл будильники', 'Удалить их может только сам телефон, сделай это в «Часах»', () => PA.showAlarms());
+      if (last.type === 'route') await step('🗺️', 'Открыл карту', last.to, () => PA.route({ to: last.to }));
+      if (last.type === 'web') await step({ find: '🔎', img: '🖼️', yt: '▶️', site: '🌐' }[last.kind], { find: 'Ищу в интернете', img: 'Открыл картинки', yt: 'Открыл YouTube', site: 'Открыл сайт' }[last.kind], last.q, () => PA.openUrl({ url: WEB[last.kind](last.q) }));
+      if (last.type === 'app') {
+        const nm = last.name.toLowerCase(); let r = null; try { r = await phone(() => PA.openApp({ names: appNames(nm) })); } catch (e) {}
+        if (r && r.found) out.push(['📱', 'Открыл приложение', r.label]); else if (/^(?:открой|запусти)/i.test(last.text)) await step('🔎', 'Приложения «' + last.name + '» не нашёл, ищу в интернете', '', () => PA.openUrl({ url: WEB.find(last.name) }));
+        else { const t = addT(parse(last.text)); out.push(['✅', 'Задача: ' + t.title, 'Приложения с таким названием не нашёл, записал как задачу']); }
+      }
+    }
+    opened.forEach((c) => out.push(['↗️', 'Не открыл: ' + (c.q || c.name || c.to || 'будильники'), 'За один раз открывается только одно']));
+    render(); const tt0 = $('.toast.own'); if (tt0) tt0.remove();
+    if (OV && last && out.length === 1 && ['📱', '🗺️', '🔎', '🖼️', '▶️', '🌐'].includes(out[0][0]) || OV && last && last.type === 'showalarms' && out.length === 1 && out[0][0] === '⏰') return; // уже открылось другое приложение
+    if (out.length === 1 && one) {
+      const tt = toast('Добавлено: <b>' + esc(one.title) + '</b><br><small>' + esc(when(one)) + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
+      $('[data-undo]', tt).onclick = () => { undo.forEach((f) => f()); save(); render(); tt.remove(); };
+      $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(one.id); }; return;
+    }
+    sheet('<h3>' + (del.length ? 'Проверь' : 'Готово') + '</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + (o[4] ? '<div style="margin-top:6px;white-space:pre-line">' + o[4] + '</div>' : '') + (o[3] ? '<button class="btn" style="margin-top:8px" data-del="' + esc(o[3]) + '">Удалить</button>' : '') + '</div></div>').join('') +
+      '<div class="btns" style="flex-wrap:wrap">' + (undo.length ? '<button class="btn ghost" id="vc-undo">Отменить записи</button>' : '') + (alarms.length ? '<button class="btn ghost" id="vc-al">Проверить будильники</button>' : '') + '<button class="btn" id="vc-more">Ещё команда</button></div>', (e) => {
+      e.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
+        let r = null; try { r = await PA.uninstall({ pkg: b.dataset.del }); } catch (x) {}
+        if (r && r.removed) { b.disabled = true; b.textContent = 'Удалено'; } else b.textContent = 'Не удалено, ещё раз';
+      }; });
+      const u = $('#vc-undo', e); if (u) u.onclick = () => { undo.forEach((f) => f()); save(); closeTop(); render(); };
+      const al = $('#vc-al', e); if (al) al.onclick = () => { if (PA) PA.showAlarms().catch(() => {}); };
+      $('#vc-more', e).onclick = () => { closeTop(); setTimeout(quickCapture, 250); };
+    });
+  }
   function quickCapture() {
+    if ($('.cap')) return;
     const el = document.createElement('div'); el.className = 'cap';
-    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу, срок и повтор</div><div class="muted" id="caphint">Например: «завтра в 15:30 позвонить владельцу срочно», «каждый понедельник в 9 отчёт»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
+    el.innerHTML = '<div class="mic live" id="capmic">' + IC.mic + '</div><div class="say" id="capsay">Слушаю… Скажи задачу или команду</div><div class="muted" id="caphint">Например: «поставь будильники завтра с 7 до 7:30 каждые 10 минут», «запиши заметку…», «найди…», «покажи, как выглядит…»</div><div class="preview" id="capprev" style="justify-content:center"></div><div class="btns" style="width:100%;max-width:340px;margin-top:20px"><button class="btn ghost" id="capcancel">Отмена</button><button class="btn" id="capstop">Готово</button></div>';
     document.body.appendChild(el);
     let closed = false;
     const close = () => { if (closed) return; closed = true; Voice.stop(); el.remove(); };
     pushLayer(() => { close(); });
     $('#capcancel', el).onclick = closeTop;
     $('#capstop', el).onclick = () => Voice.stop();
-    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = previewChips(parse(t)); }, (text, err) => {
+    Voice.start((t) => { $('#capsay', el).textContent = t; $('#capprev', el).innerHTML = Parser.commands(t).some((c) => c.type !== 'task') ? '' : previewChips(parse(t)); }, (text, err) => {
       if (closed) return; $('#capmic', el).classList.remove('live');
       if (err || !text.trim()) { $('#capsay', el).textContent = err || 'Ничего не услышал. Нажми и скажи ещё раз.'; $('#capstop', el).textContent = 'Ещё раз'; $('#capstop', el).onclick = () => { closeTop(); setTimeout(quickCapture, 250); }; return; }
-      const p = parse(text); closeTop();
-      if (S.settings.autosaveVoice) {
-        const t = newTask(p); addTask(t); render();
-        const tt = toast('Добавлено: <b>' + esc(t.title) + '</b><br><small>' + esc([t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat)].filter(Boolean).join(' · ') || 'без срока') + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
-        $('[data-undo]', tt).onclick = () => { S.tasks = S.tasks.filter((x) => x.id !== t.id); save(); render(); tt.remove(); };
-        $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(t.id); };
-      } else openAdd(text);
+      closeTop(); setTimeout(() => runVoice(text), 250); // история браузера должна успеть закрыть окно записи
     });
   }
 
@@ -535,7 +679,7 @@
     const rk = repKey(t.repeat);
     sheet('<h3>Задача</h3><div class="field"><label>Что сделать</label><input id="e-title" value="' + esc(t.title) + '"></div><div class="grid2"><div class="field"><label>Дата</label><input type="date" id="e-date" value="' + esc(t.date || '') + '"></div><div class="field"><label>Время</label><input type="time" id="e-time" value="' + esc(t.time || '') + '"></div></div>' +
       '<div class="grid2"><div class="field"><label>Повтор</label><select id="e-rep">' + REP_PRESETS.map((r) => '<option value="' + r[0] + '"' + (r[0] === rk ? ' selected' : '') + '>' + r[1] + '</option>').join('') + (rk === 'keep' ? '<option value="keep" selected>' + esc(repLabel(t.repeat)) + '</option>' : '') + '</select></div>' +
-      '<div class="field"><label>Напомнить заранее</label><select id="e-lead">' + [[0, 'В момент'], [5, 'За 5 мин'], [15, 'За 15 мин'], [30, 'За 30 мин'], [60, 'За 1 час'], [1440, 'За 1 день']].map((l) => '<option value="' + l[0] + '"' + (l[0] === t.lead ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></div></div>' +
+      '<div class="field"><label>Напомнить заранее</label><select id="e-lead">' + [[0, 'В момент'], [5, 'За 5 мин'], [15, 'За 15 мин'], [30, 'За 30 мин'], [60, 'За 1 час'], [1440, 'За 1 день'], [2880, 'За 2 дня'], [10080, 'За неделю']].concat([0, 5, 15, 30, 60, 1440, 2880, 10080].includes(t.lead || 0) ? [] : [[t.lead, 'За ' + leadText(t.lead)]]).map((l) => '<option value="' + l[0] + '"' + (l[0] === t.lead ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></div></div>' +
       '<div class="grid2"><div class="field"><label>Важность</label><select id="e-pri"><option value="0"' + (t.priority === 0 ? ' selected' : '') + '>Обычная</option><option value="1"' + (t.priority === 1 ? ' selected' : '') + '>Важно</option><option value="2"' + (t.priority === 2 ? ' selected' : '') + '>Срочно</option></select></div><div class="field"><label>Метка</label><input id="e-tag" list="projl" value="' + esc(t.tag) + '"><datalist id="projl">' + projects().map((p) => '<option value="' + esc(p.name) + '">').join('') + '</datalist></div></div>' +
       '<div class="field"><label>Заметка</label><textarea id="e-notes" rows="3">' + esc(t.notes) + '</textarea></div><div class="btns"><button class="btn danger" id="e-del">Удалить</button><button class="btn" id="e-ok">Сохранить</button></div>', (e) => {
       $('#e-ok', e).onclick = () => { t.title = $('#e-title', e).value.trim() || t.title; t.date = $('#e-date', e).value || null; t.time = $('#e-time', e).value || null; const k = $('#e-rep', e).value; t.repeat = repFromKey(k, t.repeat); if (t.repeat && !t.date) t.date = todayStr(); t.lead = +$('#e-lead', e).value; t.priority = +$('#e-pri', e).value; t.tag = $('#e-tag', e).value.trim(); t.notes = $('#e-notes', e).value; save(); closeTop(); render(); };
@@ -554,7 +698,12 @@
     while (at().getTime() < horizon && out.length < 30 && g++ < 600) { out.push(at()); const n = stepDate({ date: cur.date, time: cur.time, repeat: cur.repeat }); cur.date = n.date; cur.time = n.time || cur.time; }
     return out;
   }
+  // виджет на экране телефона: просроченное и ближайшее сверху, задачи без даты в конце
+  function widgetTasks() {
+    return S.tasks.filter((t) => !t.done).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date ? dt(a) - dt(b) : 0)).slice(0, 50).map((t) => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', rep: t.repeat ? repLabel(t.repeat) : '' }));
+  }
   async function reschedule() {
+    const PA = cap('PhoneActions'); if (PA && PA.widgetData) { try { await PA.widgetData({ tasks: widgetTasks() }); } catch (e) { console.log('widget', e); } }
     const LN = cap('LocalNotifications'); if (!LN) return;
     try {
       const pend = await LN.getPending(); if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map((n) => ({ id: n.id })) });
@@ -571,12 +720,74 @@
       if (S.settings.digest) { const [hh, mm] = (S.settings.digestTime || '08:30').split(':').map(Number); list.push({ id: 1, title: 'Доброе утро', body: 'Открой план дня: задачи, чек-листы и подсказки', schedule: { on: { hour: hh, minute: mm }, allowWhileIdle: true }, channelId: 'tasks' }); }
       if (list.length) await LN.schedule({ notifications: list });
     } catch (e) { console.log('reschedule', e); }
+    await syncCalendar(false);
+  }
+  /* ---------- календарь телефона ---------- */
+  const PC = { info: null, note: '' };
+  // Повтор в формате календаря; phase отличает «каждые 2 дня» с разным началом. Минуты и часы в календарь не пишем: их слишком много.
+  function calRule(t) {
+    const r = t.repeat; const d = new Date(t.date + 'T12:00:00'); const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const dayNo = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); const iv = r.every > 1 ? ';INTERVAL=' + r.every : '';
+    if (r.unit === 'day') return { rule: 'FREQ=DAILY' + iv, phase: dayNo % r.every };
+    if (r.unit === 'week') { const ds = r.days && r.days.length ? r.days : [d.getDay()]; return { rule: 'FREQ=WEEKLY' + (r.days && r.days.length ? '' : iv) + ';BYDAY=' + ds.map((x) => WD[x]).join(','), phase: r.days && r.days.length ? 0 : dayNo % (7 * r.every) }; }
+    if (r.unit === 'month') { const n = d.getDate(); const by = n <= 28 ? ';BYMONTHDAY=' + n : ';BYMONTHDAY=' + Array.from({ length: n - 27 }, (_, i) => 28 + i).join(',') + ';BYSETPOS=-1'; return { rule: 'FREQ=MONTHLY' + iv + by, phase: (d.getFullYear() * 12 + d.getMonth()) % r.every }; }
+    return null;
+  }
+  function calItems() {
+    const out = []; const now = Date.now();
+    S.tasks.forEach((t) => {
+      if (t.done || !t.date) return;
+      const first = t.repeat ? occurrences(t)[0] : dt({ date: t.date, time: t.time || '09:00' }); if (!first || isNaN(first)) return;
+      if (!t.repeat && first.getTime() <= now) return;
+      const rule = t.repeat ? calRule(t) : null; if (t.repeat && !rule) return;
+      const it = { id: t.id, title: t.title, notes: t.notes || '', start: first.getTime(), lead: t.lead || 0, rrule: rule ? rule.rule : '' };
+      // у повтора дата сдвигается после каждой отметки, событие из-за этого не переписываем
+      it.sig = JSON.stringify([it.title, it.notes, it.lead, it.rrule, rule ? (t.time || '') + '/' + rule.phase : it.start]); out.push(it);
+    });
+    return out;
+  }
+  async function syncCalendar(ask) {
+    const P = cap('PhoneCalendar'); if (!P || S.settings.phoneCal === false) return;
+    try {
+      PC.info = ask ? await P.requestAccess() : await P.status();
+      if (PC.info.state !== 'granted') { PC.note = 'Нет доступа к календарю. Включи переключатель ещё раз или разреши доступ в настройках телефона.'; return; }
+      const r = await P.sync({ items: calItems(), calendarId: S.settings.phoneCalId || '' }); PC.note = 'Работает. Напоминаний в календаре: ' + r.total;
+    } catch (e) { PC.note = 'Не получилось: ' + (e.message || e); }
+  }
+  function viewPhoneCal() {
+    const P = cap('PhoneCalendar'); const list = (PC.info && PC.info.calendars) || []; const on = S.settings.phoneCal !== false;
+    return '<div class="card row"><div class="grow"><b>Добавлять в календарь телефона</b><div class="muted" id="pc-note">' + esc(!P ? 'Работает в приложении на телефоне, начиная с версии 26' : on ? PC.note || 'Задачи с датой появятся в календаре' : 'Выключено. Уже добавленное остаётся') + '</div></div><input type="checkbox" id="s-phonecal" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
+      (P && on && list.length > 1 ? '<div class="field"><label>Календарь для новых напоминаний</label><select id="s-phonecalid">' + list.map((c, i) => '<option value="' + esc(c.id) + '"' + ((S.settings.phoneCalId || list[0].id) === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' : '');
+  }
+  // отмеченное кружочком на виджете; дата в отметке не даёт сдвинуть повторяющуюся задачу дважды
+  async function applyDone() {
+    const PA = cap('PhoneActions'); if (!PA || !PA.getDone) return;
+    busy++;
+    try {
+      const { items } = await PA.getDone(); if (!items || !items.length) return;
+      mergeOutside();
+      items.forEach((i) => { const t = S.tasks.find((x) => x.id === i.id); if (t && !t.done && (t.date || '') === i.date) toggle(t.id); });
+      await PA.clearDone({ items });
+    } catch (e) { console.log('done', e); } finally { busy--; }
+  }
+  async function initVoiceButton() {
+    const PA = cap('PhoneActions'); if (!PA) return;
+    try { OV = !!(PA.mode && (await PA.mode()).overlay); } catch (e) {}
+    if (OV) document.documentElement.classList.add('ov');
+    let idle = -20;
+    try { await PA.addListener('voice', () => { mergeOutside(); const w = layers.length ? 300 : 0; closeAll(); setTimeout(() => { quickCapture(); if (OV) PA.overlayReady(); }, w); }); } catch (e) { console.log('voice', e); }
+    if (!OV) { applyDone(); return; }
+    try { await PA.addListener('done', async () => { await applyDone(); idle = 0; }); } catch (e) { console.log('done', e); }
+    // запас на запуск; окно закрывается само, когда на нём ничего не осталось
+    setInterval(() => { idle = layers.length || $('.cap') || $('.toast.own') || busy || saveT ? 0 : idle + 1; if (idle === 4) PA.closeOverlay(); }, 120);
+    document.addEventListener('click', (e) => { if (e.target.classList.contains('cap')) closeTop(); else if (!e.target.closest('.toast,.cap,.sheet') && !layers.length) { const t = $('.toast.own'); if (t) t.remove(); } });
   }
   async function initNative() {
     const LN = cap('LocalNotifications'); if (!LN) return;
     try { await LN.createChannel({ id: 'tasks', name: 'Задачи и напоминания', description: 'Напоминания о задачах', importance: 5, visibility: 1, vibration: true }); } catch (e) {}
     try { const p = await LN.checkPermissions(); if (p.display !== 'granted') await LN.requestPermissions(); } catch (e) {}
     try { const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') toast('Чтобы напоминания приходили вовремя, разреши точные будильники: Ещё → Настройки', '', 8000); } catch (e) {}
+    if (cap('PhoneCalendar') && S.settings.phoneCal !== false && !localStorage.getItem('bb_cal_asked')) { localStorage.setItem('bb_cal_asked', '1'); await syncCalendar(true); }
     reschedule();
   }
   const alerted = {};
@@ -676,8 +887,13 @@
       });
     },
     copysum() { copy(summaryText()); },
+    async pinwidget() {
+      const PA = cap('PhoneActions'); let r = null; try { r = await PA.pinWidget(); } catch (e) {}
+      if (!r) toast('Виджет работает в приложении на телефоне, начиная с версии 28'); else if (!r.ok) toast('Экран телефона не разрешает добавить виджет отсюда. Зажми пустое место на экране, выбери «Виджеты» и найди «Мой помощник».', '', 9000);
+    },
+    async pinvoice() { const PA = cap('PhoneActions'); if (!PA) { toast('Это работает в приложении на телефоне, начиная с версии 27'); return; } const r = await PA.pinVoice(); if (!r.ok) toast('Экран телефона не разрешает добавить кнопку. Зажми иконку GH, затем зажми «Сказать GH» и перетащи на экран.', '', 9000); },
     expdata() { copy(JSON.stringify(S)); },
-    impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; save(); toast('Данные восстановлены'); render(); } catch (e) { toast('Не получилось прочитать данные'); } },
+    impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; localStorage.setItem('bb_state', JSON.stringify(S)); toast('Данные восстановлены'); setTimeout(() => location.reload(), 900); } catch (e) { toast('Не получилось прочитать данные'); } },
     async permnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.requestPermissions(); const ex = await LN.checkExactNotificationSetting(); if (ex.exact_alarm !== 'granted') { await LN.changeExactNotificationSetting(); } else toast('Все разрешения есть ✅'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     async testnotif() { const LN = cap('LocalNotifications'); if (!LN) { toast('Это работает в приложении на телефоне'); return; } try { await LN.schedule({ notifications: [{ id: 2, title: 'Тест', body: 'Напоминания работают ✅', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }, channelId: 'tasks' }] }); toast('Закрой приложение: через 10 секунд придёт уведомление'); } catch (e) { toast('Ошибка: ' + esc(e.message || e)); } },
     aiclear() { AI.hist = []; render(); },
@@ -693,7 +909,7 @@
       const b = e.target; const old = b.textContent; b.textContent = 'Проверяю…';
       try {
         const r = await fetch('https://evgen24062001-max.github.io/bigbee-assistant/bundle.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
-        let cur = 0; try { cur = JSON.parse(localStorage.getItem('bb_ota')).v; } catch (x) {}
+        let cur = window.__bbV || 0; try { cur = Math.max(cur, JSON.parse(localStorage.getItem('bb_ota')).v || 0); } catch (x) {}
         if (j && j.v > cur) { localStorage.setItem('bb_ota', JSON.stringify(j)); toast('Обновлено до v' + j.v + '. Перезапускаю…', '', 2000); setTimeout(() => location.reload(), 900); }
         else toast('Установлена последняя версия (v' + cur + ')', '', 4000);
       } catch (er) { toast('Нет связи с сервером обновлений: ' + esc(er.message || er), '', 6000); }
@@ -738,18 +954,18 @@
     if (id0 === 'ai-ctx') { UI.aiCtx = e.target.checked; return; }
     if (id0 && id0.startsWith('ai-') && id0 !== 'ai-q') {
       const c = AI.cfg();
-      if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (e.target.value !== 'custom') { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
+      if (id0 === 'ai-preset') { const p = PRESETS[e.target.value]; c.preset = e.target.value; if (!['custom', 'server'].includes(e.target.value)) { c.base = p.base; c.model = p.model; $('#ai-base').value = c.base; $('#ai-model').value = c.model; } }
       else if (id0 === 'ai-base') { const um = e.target.value.match(/https?:\/\/[^\s"']+/); c.base = um ? um[0] : e.target.value.trim(); e.target.value = c.base; } else if (id0 === 'ai-model') c.model = e.target.value.trim(); else if (id0 === 'ai-key') c.key = e.target.value.trim();
       AI.set(c); return;
     }
     const id = e.target.id; if (!id || !id.startsWith('s-')) return; const s = S.settings;
-    if (id === 's-theme') { s.theme = e.target.value; applyTheme(); } else if (id === 's-digest') s.digest = e.target.checked; else if (id === 's-dtime') s.digestTime = e.target.value || '08:30'; else if (id === 's-auto') s.autosaveVoice = e.target.checked; else if (id === 's-plan') s.planStart = e.target.value;
+    if (id === 's-theme') { s.theme = e.target.value; applyTheme(); } else if (id === 's-digest') s.digest = e.target.checked; else if (id === 's-dtime') s.digestTime = e.target.value || '08:30'; else if (id === 's-auto') s.autosaveVoice = e.target.checked; else if (id === 's-plan') s.planStart = e.target.value; else if (id === 's-phonecalid') s.phoneCalId = e.target.value; else if (id === 's-phonecal') { s.phoneCal = e.target.checked; syncCalendar(true).then(() => { if (UI.sub && UI.sub.t === 'settings') render(); }); }
     save();
   });
   function applyTheme() { document.documentElement.dataset.theme = S.settings.theme || 'auto'; }
 
   $('#fab-mic').onclick = quickCapture;
   $('#fab-add').onclick = () => openAdd('');
-  applyTheme(); render(); initNative(); if (window.__bbReady) window.__bbReady();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  applyTheme(); render(); initVoiceButton().then(() => { if (!OV) initNative(); }); if (window.__bbReady) window.__bbReady();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { mergeOutside(); render(); if (!OV) applyDone(); } });
 })();
