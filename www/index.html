@@ -20,7 +20,7 @@
 /* Загрузчик: запускает свежую версию из кэша, а в фоне проверяет обновления на GitHub Pages */
 (function () {
   var BASE = 'https://evgen24062001-max.github.io/bigbee-assistant/';
-  var BUNDLED_V = 27;
+  var BUNDLED_V = 28;
   var ORDER = ['app.css', 'parser.js', 'seed.js', 'app.js'];
   var ls = window.localStorage;
   function inject(files) {
@@ -38,7 +38,7 @@
     ? (ls.setItem('bb_ota_try', '1'), cur = ota.v, Promise.resolve(ota.files)) : getLocal();
   window.__bbV = cur;
   /* Личные данные, вложенные только в APK (personal.json, в репозитории его нет): добавляются один раз, ничего не заменяя */
-  function addPersonal() {
+  function addPersonal(reload) {
     return fetch('personal.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
       if (d.ai && ls.getItem('bb_personal_ai') !== d.ai.id) {
@@ -56,13 +56,21 @@
             if (!s[k].some(function (y) { return y.id === x.id || (k === 'projects' && y.name === x.name); })) s[k].push(x);
           });
         });
+        // правки к тому, что пришло раньше: только если человек сам это поле не менял
+        Object.keys(b.update || {}).forEach(function (k) {
+          b.update[k].forEach(function (u) {
+            var x = (s[k] || []).filter(function (y) { return y.id === u.id; })[0]; if (!x) return;
+            Object.keys(u.set).forEach(function (f) { if (x[f] === u.was[f]) x[f] = u.set[f]; });
+          });
+        });
         seen.push(b.key);
       });
-      ls.setItem('bb_state', JSON.stringify(s)); ls.setItem('bb_personal', seen.filter(Boolean).join(',')); location.reload();
+      ls.setItem('bb_state', JSON.stringify(s)); ls.setItem('bb_personal', seen.filter(Boolean).join(',')); if (reload) location.reload();
     }).catch(function () {});
   }
-  start.then(inject).then(function () {
-    addPersonal();
+  var first = !ls.getItem('bb_state'); // при первом запуске данные появляются только после app.js
+  start.then(function (files) { return first ? files : addPersonal(false).then(function () { return files; }); }).then(inject).then(function () {
+    if (first) addPersonal(true);
     var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 8000);
     fetch(BASE + 'bundle.json?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }).then(function (r) { return r.json(); }).then(function (b) {
       if (!b || !b.v || b.v <= cur || !b.files) return;

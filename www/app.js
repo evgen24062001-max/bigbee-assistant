@@ -32,8 +32,18 @@
     }
     localStorage.setItem('bb_state', JSON.stringify(S));
   })();
-  let saveT = null;
-  function save() { localStorage.setItem('bb_state', JSON.stringify(S)); clearTimeout(saveT); saveT = setTimeout(reschedule, 600); }
+  let saveT = null; let busy = 0; let OV = false; // OV: окно записи поверх экрана телефона
+  let lastRaw = localStorage.getItem('bb_state');
+  // окно поверх экрана и само приложение это две страницы с общими данными: забираем то, что добавила другая
+  function mergeOutside() {
+    const raw = localStorage.getItem('bb_state'); if (!raw || raw === lastRaw) return;
+    try {
+      const now = JSON.parse(raw); const was = JSON.parse(lastRaw || '{}');
+      ['tasks', 'notes'].forEach((k) => (now[k] || []).slice().reverse().forEach((x) => { if (!S[k].some((y) => y.id === x.id) && !(was[k] || []).some((y) => y.id === x.id)) S[k].unshift(x); }));
+    } catch (e) { console.log('merge', e); }
+    lastRaw = raw;
+  }
+  function save() { mergeOutside(); lastRaw = JSON.stringify(S); localStorage.setItem('bb_state', lastRaw); clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; busy++; reschedule().finally(() => busy--); }, OV ? 50 : 600); }
   const UI = { tab: 'today', filter: 'today', sub: null, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel: ymd(new Date()), edit: false };
 
   const IC = {
@@ -316,7 +326,7 @@
   }
   function viewHelp() {
     return back + '<h1>Помощь</h1><div class="card"><b>Как записать задачу</b><p class="muted">Нажми микрофон или «+» и скажи/напиши: «завтра в 10 созвон», «каждый понедельник в 9 планёрка», «в пятницу сдать отчёт, срочно».</p></div>' +
-      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Кнопку на экран телефона добавляет Ещё → Настройки.</p></div>' +
+      '<div class="card"><b>Голосовые команды</b><p class="muted">«Поставь будильники завтра с 7 до 7:30 каждые 10 минут», «таймер на 15 минут», «запиши заметку…», «открой телеграм», «удали старые версии приложения», «построй маршрут до Табанана», «найди в интернете…». Можно несколько команд сразу. Виджет с микрофоном на экран телефона добавляет Ещё → Настройки.</p></div>' +
       '<div class="card"><b>Проекты</b><p class="muted">Вкладка «Проекты». Задача попадает в проект, если в поле «Метка» стоит его название. Проект с пометкой «отдельно» не показывается в «Сегодня» (для Iron Tours и других закрытых дел).</p></div>' +
       '<div class="card"><b>Таймеры и напоминания</b><p class="muted">Ещё → Таймеры. Напоминание к задаче: в карточке задачи выбери «Напомнить за».</p></div>' +
       '<div class="card"><b>Психология</b><p class="muted">Отдельный раздел с ПИН-кодом. Не попадает в сводку и ИИ-чат.</p></div>' +
@@ -426,7 +436,7 @@
       '<div class="field"><label>Тема</label><select id="s-theme"><option value="auto"' + (s.theme === 'auto' ? ' selected' : '') + '>Как в системе</option><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Светлая</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Тёмная</option></select></div>' +
       '<div class="card row"><div class="grow"><b>Утренний дайджест</b><div class="muted">Напоминание открыть план дня</div></div><input type="time" id="s-dtime" value="' + esc(s.digestTime) + '" style="border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--card)"><input type="checkbox" id="s-digest" ' + (s.digest ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       viewPhoneCal() +
-      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="pinvoice">Вынести голосовую кнопку на экран телефона</button>' +
+      '<button class="btn" style="width:100%;margin-bottom:10px" data-act="pinwidget">Добавить виджет на экран телефона</button><button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="pinvoice">Добавить только значок микрофона</button>' +
       '<div class="card row"><div class="grow"><b>Голос: сохранять сразу</b><div class="muted">Сказал задачу, она уже в списке. Можно отменить</div></div><input type="checkbox" id="s-auto" ' + (s.autosaveVoice ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       '<button class="btn" style="width:100%;margin-bottom:10px" data-act="chkupd">Проверить обновления приложения</button><p class="muted" style="margin:-4px 4px 12px">Версия интерфейса: ' + esc((function () { if (window.__bbV) return 'v' + window.__bbV; try { return 'v' + JSON.parse(localStorage.getItem('bb_ota')).v; } catch (e) { return 'встроенная'; } })()) + '</p>' + '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="permnotif">Проверить разрешения на напоминания</button>' +
       '<button class="btn ghost" style="width:100%;margin-bottom:10px" data-act="testnotif">Тестовое напоминание через 10 секунд</button>' +
@@ -495,7 +505,7 @@
 
   function toast(html, actions, ms) {
     const old = $('.toast'); if (old) old.remove();
-    const el = document.createElement('div'); el.className = 'toast'; el.innerHTML = '<span>' + html + '</span>' + (actions || '');
+    const el = document.createElement('div'); el.className = 'toast own'; el.innerHTML = '<span>' + html + '</span>' + (actions || '');
     document.body.appendChild(el); setTimeout(() => el.remove(), ms || 6000); return el;
   }
   const previewChips = (p) => [p.date && '📅 ' + dayLabel(p.date) + (p.time ? ' ' + p.time : ''), p.repeat && '🔁 ' + repLabel(p.repeat), p.priority === 2 && '🔥 срочно', p.priority === 1 && '❗ важно', p.lead && '🔔 за ' + leadText(p.lead)].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('');
@@ -527,13 +537,14 @@
   }
   // «Часы» ставят разовый будильник только на ближайшее такое время, поэтому дальние даты записываем напоминанием
   function nextRing(time) { const n = new Date(); const [h, m] = time.split(':').map(Number); return ymd(h * 60 + m > n.getHours() * 60 + n.getMinutes() ? n : addDays(n, 1)); }
-  async function runVoice(text) {
+  async function runVoice(text) { busy++; try { await doVoice(text); } finally { busy--; } }
+  async function doVoice(text) {
     const cmds = await understand(text); const PA = cap('PhoneActions'); const out = []; const undo = []; let last = null;
     if (cmds.length === 1 && cmds[0].type === 'task' && !S.settings.autosaveVoice) { const w = $('.toast'); if (w) w.remove(); openAdd(text); return; }
     const addT = (p) => { const t = newTask(p); addTask(t); undo.push(() => { S.tasks = S.tasks.filter((x) => x.id !== t.id); }); return t; };
     const when = (t) => [t.date && dayLabel(t.date) + (t.time ? ' ' + t.time : ''), t.repeat && repLabel(t.repeat), t.lead && 'напомнить за ' + leadText(t.lead)].filter(Boolean).join(' · ') || 'без срока';
     const phone = async (f) => { if (!PA) throw new Error('Это работает в приложении на телефоне, начиная с версии 27'); return f(); };
-    let one = null; const alarms = []; const rings = [];
+    let one = null; const alarms = []; const rings = []; const del = [];
     for (const c of cmds) {
       if (c.type === 'task') { const t = addT(c.p); one = t; out.push(['✅', 'Задача: ' + t.title, when(t)]); }
       else if (c.type === 'note') { const n = { id: uid('n'), title: c.text.length > 60 ? c.text.slice(0, 57) + '…' : c.text, body: c.text, pinned: false, updated: Date.now() }; S.notes.unshift(n); save(); undo.push(() => { S.notes = S.notes.filter((x) => x.id !== n.id); }); out.push(['📝', 'Заметка записана', c.text]); }
@@ -543,6 +554,13 @@
         else if (!c.date || c.date === nextRing(x) || c.date === todayStr() && x <= pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())) { alarms.push({ h, m }); rings.push(dayLabel(nextRing(x)).toLowerCase() + ' ' + x); }
         else { addT({ title: 'Будильник ' + x, date: c.date, time: x }); out.push(['🔔', 'Напоминание: ' + dayLabel(c.date) + ' ' + x, 'Телефон не умеет ставить разовый будильник на такую дату, поэтому это напоминание, а не будильник']); }
       });
+      else if (c.type === 'uninstall') {
+        try {
+          const nm = (c.name || '').toLowerCase(); const r = await phone(() => { if (!PA.findApps) throw new Error('Удаление работает, начиная с версии 28'); return PA.findApps(c.old ? { old: true } : { names: [APP_NAMES[nm], nm].filter(Boolean) }); });
+          if (!r.apps.length) out.push(['🗑️', c.old ? 'Старых версий на телефоне нет' : 'Не нашёл приложение «' + c.name + '»', '']);
+          r.apps.forEach((a) => { del.push(a); out.push(['🗑️', 'Удалить «' + a.label + '»' + (c.old ? ' (старая версия)' : '') + '?', 'Всё, что записано в этом приложении, удалится вместе с ним', a.pkg]); });
+        } catch (e) { out.push(['⚠️', 'Удаление не получилось', String(e.message || e)]); }
+      }
       else if (c.type === 'ask') out.push(['❓', c.text, '']);
       else last = c.type === 'timer' ? last : c;
     }
@@ -558,14 +576,19 @@
         if (r && r.found) out.push(['📱', 'Открыл приложение', r.label]); else { const t = addT(parse(last.text)); out.push(['✅', 'Задача: ' + t.title, 'Приложения с таким названием не нашёл, записал как задачу']); }
       }
     }
-    render(); const tt0 = $('.toast'); if (tt0) tt0.remove();
+    render(); const tt0 = $('.toast.own'); if (tt0) tt0.remove();
+    if (OV && last && out.length === 1 && ['📱', '🗺️', '🔎'].includes(out[0][0]) || OV && last && last.type === 'showalarms' && out.length === 1 && out[0][0] === '⏰') return; // уже открылось другое приложение
     if (out.length === 1 && one) {
       const tt = toast('Добавлено: <b>' + esc(one.title) + '</b><br><small>' + esc(when(one)) + '</small>', '<button data-undo style="color:var(--accent);font-weight:700">Отмена</button><button data-edit style="color:#fff;font-weight:700">Изменить</button>', 7000);
       $('[data-undo]', tt).onclick = () => { undo.forEach((f) => f()); save(); render(); tt.remove(); };
       $('[data-edit]', tt).onclick = () => { tt.remove(); editTask(one.id); }; return;
     }
-    sheet('<h3>Готово</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + '</div></div>').join('') +
+    sheet('<h3>' + (del.length ? 'Проверь' : 'Готово') + '</h3><div class="muted" style="margin-bottom:10px">«' + esc(text) + '»</div>' + out.map((o) => '<div class="card row" style="align-items:flex-start"><div style="font-size:22px">' + o[0] + '</div><div class="grow"><b>' + esc(o[1]) + '</b>' + (o[2] ? '<div class="muted">' + esc(o[2]) + '</div>' : '') + (o[3] ? '<button class="btn" style="margin-top:8px" data-del="' + esc(o[3]) + '">Удалить</button>' : '') + '</div></div>').join('') +
       '<div class="btns" style="flex-wrap:wrap">' + (undo.length ? '<button class="btn ghost" id="vc-undo">Отменить записи</button>' : '') + (alarms.length ? '<button class="btn ghost" id="vc-al">Проверить будильники</button>' : '') + '<button class="btn" id="vc-more">Ещё команда</button></div>', (e) => {
+      e.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
+        let r = null; try { r = await PA.uninstall({ pkg: b.dataset.del }); } catch (x) {}
+        if (r && r.removed) { b.disabled = true; b.textContent = 'Удалено'; } else b.textContent = 'Не удалено, ещё раз';
+      }; });
       const u = $('#vc-undo', e); if (u) u.onclick = () => { undo.forEach((f) => f()); save(); closeTop(); render(); };
       const al = $('#vc-al', e); if (al) al.onclick = () => { if (PA) PA.showAlarms().catch(() => {}); };
       $('#vc-more', e).onclick = () => { closeTop(); setTimeout(quickCapture, 250); };
@@ -629,7 +652,12 @@
     while (at().getTime() < horizon && out.length < 30 && g++ < 600) { out.push(at()); const n = stepDate({ date: cur.date, time: cur.time, repeat: cur.repeat }); cur.date = n.date; cur.time = n.time || cur.time; }
     return out;
   }
+  // виджет на экране телефона: просроченное и ближайшее сверху, задачи без даты в конце
+  function widgetTasks() {
+    return S.tasks.filter((t) => !t.done).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date ? dt(a) - dt(b) : 0)).slice(0, 3).map((t) => ({ title: t.title, date: t.date || '', time: t.time || '' }));
+  }
   async function reschedule() {
+    const PA = cap('PhoneActions'); if (PA && PA.widgetData) { try { await PA.widgetData({ tasks: widgetTasks() }); } catch (e) { console.log('widget', e); } }
     const LN = cap('LocalNotifications'); if (!LN) return;
     try {
       const pend = await LN.getPending(); if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map((n) => ({ id: n.id })) });
@@ -646,7 +674,7 @@
       if (S.settings.digest) { const [hh, mm] = (S.settings.digestTime || '08:30').split(':').map(Number); list.push({ id: 1, title: 'Доброе утро', body: 'Открой план дня: задачи, чек-листы и подсказки', schedule: { on: { hour: hh, minute: mm }, allowWhileIdle: true }, channelId: 'tasks' }); }
       if (list.length) await LN.schedule({ notifications: list });
     } catch (e) { console.log('reschedule', e); }
-    syncCalendar(false);
+    await syncCalendar(false);
   }
   /* ---------- календарь телефона ---------- */
   const PC = { info: null, note: '' };
@@ -687,7 +715,13 @@
   }
   async function initVoiceButton() {
     const PA = cap('PhoneActions'); if (!PA) return;
-    try { await PA.addListener('voice', () => { closeAll(); setTimeout(quickCapture, 300); }); } catch (e) { console.log('voice', e); }
+    try { OV = !!(PA.mode && (await PA.mode()).overlay); } catch (e) {}
+    if (OV) document.documentElement.classList.add('ov');
+    try { await PA.addListener('voice', () => { mergeOutside(); const w = layers.length ? 300 : 0; closeAll(); setTimeout(() => { quickCapture(); if (OV) PA.overlayReady(); }, w); }); } catch (e) { console.log('voice', e); }
+    if (!OV) return;
+    let idle = -20; // запас на запуск; окно закрывается само, когда на нём ничего не осталось
+    setInterval(() => { idle = layers.length || $('.cap') || $('.toast.own') || busy || saveT ? 0 : idle + 1; if (idle === 4) PA.closeOverlay(); }, 120);
+    document.addEventListener('click', (e) => { if (e.target.classList.contains('cap')) closeTop(); else if (!e.target.closest('.toast,.cap,.sheet') && !layers.length) { const t = $('.toast.own'); if (t) t.remove(); } });
   }
   async function initNative() {
     const LN = cap('LocalNotifications'); if (!LN) return;
@@ -794,6 +828,10 @@
       });
     },
     copysum() { copy(summaryText()); },
+    async pinwidget() {
+      const PA = cap('PhoneActions'); let r = null; try { r = await PA.pinWidget(); } catch (e) {}
+      if (!r) toast('Виджет работает в приложении на телефоне, начиная с версии 28'); else if (!r.ok) toast('Экран телефона не разрешает добавить виджет отсюда. Зажми пустое место на экране, выбери «Виджеты» и найди «Мой помощник».', '', 9000);
+    },
     async pinvoice() { const PA = cap('PhoneActions'); if (!PA) { toast('Это работает в приложении на телефоне, начиная с версии 27'); return; } const r = await PA.pinVoice(); if (!r.ok) toast('Экран телефона не разрешает добавить кнопку. Зажми иконку GH, затем зажми «Сказать GH» и перетащи на экран.', '', 9000); },
     expdata() { copy(JSON.stringify(S)); },
     impdata() { try { const j = JSON.parse($('#imp').value); if (!j || !j.v) throw 0; S = j; localStorage.setItem('bb_state', JSON.stringify(S)); toast('Данные восстановлены'); setTimeout(() => location.reload(), 900); } catch (e) { toast('Не получилось прочитать данные'); } },
@@ -869,6 +907,6 @@
 
   $('#fab-mic').onclick = quickCapture;
   $('#fab-add').onclick = () => openAdd('');
-  applyTheme(); render(); initVoiceButton(); initNative(); if (window.__bbReady) window.__bbReady();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  applyTheme(); render(); initVoiceButton().then(() => { if (!OV) initNative(); }); if (window.__bbReady) window.__bbReady();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { mergeOutside(); render(); } });
 })();

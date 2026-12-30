@@ -141,3 +141,14 @@ body::after{background:radial-gradient(closest-side at 68% 32%,var(--g3),transpa
 @media (prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
 :root[data-theme=dark] body{--g1:rgba(15,163,127,.24);--g2:rgba(74,205,128,.14);--g3:rgba(123,92,224,.26)}
 @media (prefers-color-scheme:dark){:root[data-theme=auto] body{--g1:rgba(15,163,127,.24);--g2:rgba(74,205,128,.14);--g3:rgba(123,92,224,.26)}}
+
+/* окно записи поверх экрана телефона */
+html.ov,html.ov body{background:transparent!important}
+html.ov body::before,html.ov body::after,html.ov #view,html.ov #fabs,html.ov #nav,html.ov .toast:not(.own){display:none!important}
+html.ov .cap{background:rgba(10,20,17,.38);justify-content:flex-end;padding:0}
+html.ov .cap>*{width:100%;box-sizing:border-box;background:var(--card);margin:0!important;padding:8px 24px;max-width:none!important}
+html.ov .cap>.mic{width:100%;height:auto;border-radius:28px 28px 0 0;padding:22px 0 6px;background:var(--card);color:var(--accent);box-shadow:none;animation:none}
+html.ov .cap>.mic svg{width:52px;height:52px}html.ov .cap>.mic.live svg{animation:ovp 1s ease-in-out infinite alternate}
+html.ov .cap .say{min-height:56px}html.ov .cap>.btns{padding:10px 20px calc(24px + env(safe-area-inset-bottom))}
+html.ov .toast{bottom:calc(28px + env(safe-area-inset-bottom))}
+@keyframes ovp{from{transform:scale(.9);opacity:.65}to{transform:scale(1.1);opacity:1}}
