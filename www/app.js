@@ -40,6 +40,13 @@
     try {
       const now = JSON.parse(raw); const was = JSON.parse(lastRaw || '{}');
       ['tasks', 'notes'].forEach((k) => (now[k] || []).slice().reverse().forEach((x) => { if (!S[k].some((y) => y.id === x.id) && !(was[k] || []).some((y) => y.id === x.id)) S[k].unshift(x); }));
+      // изменённое в другом окне берём, если здесь эту запись не трогали
+      ['tasks', 'notes'].forEach((k) => (now[k] || []).forEach((x) => {
+        const mine = S[k].find((y) => y.id === x.id); const old = (was[k] || []).find((y) => y.id === x.id); if (!mine || !old) return;
+        const j = JSON.stringify(old); if (JSON.stringify(x) === j || JSON.stringify(mine) !== j) return;
+        Object.keys(mine).forEach((f) => delete mine[f]); Object.assign(mine, x);
+      }));
+      (now.log || []).forEach((x) => { if (!S.log.some((y) => y.id === x.id && y.ts === x.ts)) S.log.push(x); });
     } catch (e) { console.log('merge', e); }
     lastRaw = raw;
   }
@@ -654,7 +661,7 @@
   }
   // виджет на экране телефона: просроченное и ближайшее сверху, задачи без даты в конце
   function widgetTasks() {
-    return S.tasks.filter((t) => !t.done).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date ? dt(a) - dt(b) : 0)).slice(0, 3).map((t) => ({ title: t.title, date: t.date || '', time: t.time || '' }));
+    return S.tasks.filter((t) => !t.done).sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date ? dt(a) - dt(b) : 0)).slice(0, 50).map((t) => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', rep: t.repeat ? repLabel(t.repeat) : '' }));
   }
   async function reschedule() {
     const PA = cap('PhoneActions'); if (PA && PA.widgetData) { try { await PA.widgetData({ tasks: widgetTasks() }); } catch (e) { console.log('widget', e); } }
@@ -713,13 +720,26 @@
     return '<div class="card row"><div class="grow"><b>Добавлять в календарь телефона</b><div class="muted" id="pc-note">' + esc(!P ? 'Работает в приложении на телефоне, начиная с версии 26' : on ? PC.note || 'Задачи с датой появятся в календаре' : 'Выключено. Уже добавленное остаётся') + '</div></div><input type="checkbox" id="s-phonecal" ' + (on ? 'checked' : '') + ' style="width:22px;height:22px"></div>' +
       (P && on && list.length > 1 ? '<div class="field"><label>Календарь для новых напоминаний</label><select id="s-phonecalid">' + list.map((c, i) => '<option value="' + esc(c.id) + '"' + ((S.settings.phoneCalId || list[0].id) === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' : '');
   }
+  // отмеченное кружочком на виджете; дата в отметке не даёт сдвинуть повторяющуюся задачу дважды
+  async function applyDone() {
+    const PA = cap('PhoneActions'); if (!PA || !PA.getDone) return;
+    busy++;
+    try {
+      const { items } = await PA.getDone(); if (!items || !items.length) return;
+      mergeOutside();
+      items.forEach((i) => { const t = S.tasks.find((x) => x.id === i.id); if (t && !t.done && (t.date || '') === i.date) toggle(t.id); });
+      await PA.clearDone({ items });
+    } catch (e) { console.log('done', e); } finally { busy--; }
+  }
   async function initVoiceButton() {
     const PA = cap('PhoneActions'); if (!PA) return;
     try { OV = !!(PA.mode && (await PA.mode()).overlay); } catch (e) {}
     if (OV) document.documentElement.classList.add('ov');
+    let idle = -20;
     try { await PA.addListener('voice', () => { mergeOutside(); const w = layers.length ? 300 : 0; closeAll(); setTimeout(() => { quickCapture(); if (OV) PA.overlayReady(); }, w); }); } catch (e) { console.log('voice', e); }
-    if (!OV) return;
-    let idle = -20; // запас на запуск; окно закрывается само, когда на нём ничего не осталось
+    if (!OV) { applyDone(); return; }
+    try { await PA.addListener('done', async () => { await applyDone(); idle = 0; }); } catch (e) { console.log('done', e); }
+    // запас на запуск; окно закрывается само, когда на нём ничего не осталось
     setInterval(() => { idle = layers.length || $('.cap') || $('.toast.own') || busy || saveT ? 0 : idle + 1; if (idle === 4) PA.closeOverlay(); }, 120);
     document.addEventListener('click', (e) => { if (e.target.classList.contains('cap')) closeTop(); else if (!e.target.closest('.toast,.cap,.sheet') && !layers.length) { const t = $('.toast.own'); if (t) t.remove(); } });
   }
@@ -908,5 +928,5 @@
   $('#fab-mic').onclick = quickCapture;
   $('#fab-add').onclick = () => openAdd('');
   applyTheme(); render(); initVoiceButton().then(() => { if (!OV) initNative(); }); if (window.__bbReady) window.__bbReady();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { mergeOutside(); render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { mergeOutside(); render(); if (!OV) applyDone(); } });
 })();
